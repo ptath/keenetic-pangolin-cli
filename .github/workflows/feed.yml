@@ -1,0 +1,94 @@
+name: Build opkg feed
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Upstream fosrl/cli release tag (empty = latest)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "23 4 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "packaging/**"
+      - "install.sh"
+      - ".github/workflows/feed.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve upstream version
+        id: ver
+        run: |
+          set -euo pipefail
+          V="${{ inputs.version }}"
+          if [ -z "$V" ]; then
+            V=$(curl -fsSL https://api.github.com/repos/fosrl/cli/releases/latest \
+              | grep -o '"tag_name": *"[^"]*"' | head -1 | sed 's/.*"\(.*\)"/\1/')
+          fi
+          V="${V#v}"
+          [ -n "$V" ] || { echo "failed to resolve fosrl/cli version" >&2; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "pkgver=${V}-1" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if scheduled and already published
+        id: skip
+        run: |
+          set -euo pipefail
+          SKIP=false
+          if [ "${{ github.event_name }}" = "schedule" ] && git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git fetch --depth=1 origin gh-pages
+            if git show origin/gh-pages:aarch64-k3.10/Packages 2>/dev/null | grep -qx "Version: ${{ steps.ver.outputs.pkgver }}"; then
+              SKIP=true
+            fi
+          fi
+          echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
+
+      - name: Build ipk packages and feed
+        if: steps.skip.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          V="${{ steps.ver.outputs.version }}"
+          PKGVER="${{ steps.ver.outputs.pkgver }}"
+          mkdir -p dist feed
+          for spec in \
+            "aarch64-k3.10|aarch64-3.10|pangolin-cli_linux_arm64" \
+            "armv7sf-k3.2|armv7-3.2|pangolin-cli_linux_arm32"; do
+            FEED_ARCH=${spec%%|*}
+            rest=${spec#*|}
+            PKG_ARCH=${rest%%|*}
+            ASSET=${rest#*|}
+            echo "== $FEED_ARCH ($PKG_ARCH) <- $ASSET"
+            curl -fL --retry 3 -o "dist/$ASSET" \
+              "https://github.com/fosrl/cli/releases/download/$V/$ASSET"
+            sh packaging/build-ipk.sh "$FEED_ARCH" "$PKG_ARCH" "$PKGVER" "dist/$ASSET" "feed/$FEED_ARCH"
+            sh packaging/make-index.sh "feed/$FEED_ARCH" "$PKG_ARCH" "$PKGVER" \
+              "feed/$FEED_ARCH/pangolin-cli_${PKGVER}_${PKG_ARCH}.ipk"
+          done
+          cp install.sh feed/install.sh
+          cp README.md feed/README.md
+          for d in aarch64-k3.10 armv7sf-k3.2; do test -s "feed/$d/Packages.gz"; done
+          find feed -maxdepth 3 -type f -printf '%p %s bytes\n'
+
+      - name: Publish feed to gh-pages
+        if: steps.skip.outputs.skip != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd feed
+          git init
+          git checkout -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "opkg feed: pangolin-cli ${{ steps.ver.outputs.pkgver }}"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git" gh-pages

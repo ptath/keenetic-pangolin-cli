@@ -1,0 +1,97 @@
+#!/bin/sh
+# Pangolin CLI site init script (generic template installed by pangolin-cli package).
+# Instance name is derived from the script filename: S99pangolin-<name>.
+# Settings are read from /opt/etc/pangolin/sites/<name>.env
+#
+# busybox-compatible (Entware on Keenetic/Netcraze); no bashisms, no ssd -R.
+
+SITE=$(basename "$0" | sed 's/^S99pangolin-//')
+ENVFILE=/opt/etc/pangolin/sites/$SITE.env
+DAEMON=/opt/bin/pangolin
+PIDFILE=/opt/var/run/pangolin-$SITE.pid
+HOME_DIR=/opt/etc/pangolin/home/$SITE
+DESC="Pangolin site ($SITE)"
+
+if [ ! -x "$DAEMON" ]; then
+    echo "pangolin($SITE): $DAEMON not found or not executable"
+    exit 1
+fi
+
+if [ ! -f "$ENVFILE" ]; then
+    echo "pangolin($SITE): $ENVFILE not found"
+    exit 1
+fi
+. "$ENVFILE"
+
+if [ -z "${CLIENT_ID:-}" ] || [ -z "${CLIENT_SECRET:-}" ] || [ -z "${PANGOLIN_ENDPOINT:-}" ]; then
+    echo "pangolin($SITE): $ENVFILE is incomplete (CLIENT_ID/CLIENT_SECRET/PANGOLIN_ENDPOINT required)"
+    exit 1
+fi
+
+# "up site" is the embedded newt client. It runs in the foreground (there is no --attach).
+# -native-main uses kernel WireGuard instead of userspace netstack (lower CPU on the router).
+ARGS="up site --id $CLIENT_ID --secret $CLIENT_SECRET --endpoint $PANGOLIN_ENDPOINT"
+[ "${NATIVE_MAIN:-1}" = "1" ] && ARGS="$ARGS -native-main"
+[ -n "${MTU:-}" ] && ARGS="$ARGS -mtu $MTU"
+[ -n "${INTERFACE:-}" ] && ARGS="$ARGS -interface-main $INTERFACE"
+
+# List pids of this instance (matches by executable path and client id, so several sites can coexist).
+find_pids() {
+    ps w 2>/dev/null | grep -v grep | grep -F "$DAEMON" | grep -F "$CLIENT_ID" | awk '{print $1}'
+}
+
+case "$1" in
+    start)
+        if [ ! -e /dev/net/tun ]; then
+            echo "pangolin($SITE): /dev/net/tun missing — TUN support unavailable"
+            exit 1
+        fi
+        PIDS=$(find_pids)
+        if [ -n "$PIDS" ]; then
+            echo "pangolin($SITE): already running (pid $(echo $PIDS | awk '{print $1}'))"
+            exit 0
+        fi
+        export HOME="$HOME_DIR"
+        mkdir -p "$HOME_DIR" /opt/var/run
+        printf 'Starting %s... ' "$DESC"
+        # Output goes to /dev/null on purpose: the router runs from flash, no log file writes.
+        start-stop-daemon -S -b -m -p "$PIDFILE" -x "$DAEMON" -- $ARGS >/dev/null 2>&1
+        echo "done"
+        ;;
+    stop)
+        printf 'Stopping %s... ' "$DESC"
+        STOPPED=""
+        for P in $(find_pids); do
+            kill "$P" 2>/dev/null
+            STOPPED="$STOPPED $P"
+        done
+        for P in $STOPPED; do
+            i=0
+            while kill -0 "$P" 2>/dev/null && [ "$i" -lt 10 ]; do
+                sleep 1
+                i=$((i + 1))
+            done
+            kill -0 "$P" 2>/dev/null && kill -9 "$P" 2>/dev/null
+        done
+        rm -f "$PIDFILE"
+        echo "done"
+        ;;
+    restart|force-reload)
+        "$0" stop
+        sleep 1
+        "$0" start
+        ;;
+    status)
+        PIDS=$(find_pids)
+        if [ -n "$PIDS" ]; then
+            echo "running (pid $(echo $PIDS | awk '{print $1}'))"
+        else
+            echo "not running"
+            exit 1
+        fi
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart|status}"
+        exit 1
+        ;;
+esac

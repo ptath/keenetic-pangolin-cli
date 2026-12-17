@@ -1,0 +1,37 @@
+#!/bin/sh
+# pangolin-cli prerm (upgrade / remove)
+
+MARK=/tmp/pangolin-cli.running
+
+stop_site() { # $1 = init script path
+    _init=$1
+    [ -f "$_init" ] || return 0
+    if [ -x "$_init" ]; then
+        "$_init" stop >/dev/null 2>&1 || true
+    else
+        sh "$_init" stop >/dev/null 2>&1 || true
+    fi
+}
+
+case "${1:-}" in
+    upgrade)
+        # Stop running sites and remember them so postinst can start them again
+        # with the new binary.
+        : > "$MARK"
+        for _init in /opt/etc/init.d/S99pangolin-*; do
+            [ -f "$_init" ] || continue
+            if [ -x "$_init" ] && "$_init" status >/dev/null 2>&1; then
+                printf '%s\n' "$_init" >> "$MARK"
+                stop_site "$_init"
+            fi
+        done
+        ;;
+    remove|deconfigure)
+        for _init in /opt/etc/init.d/S99pangolin-*; do
+            [ -f "$_init" ] || continue
+            stop_site "$_init"
+        done
+        ;;
+esac
+
+exit 0

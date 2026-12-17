@@ -1,0 +1,26 @@
+#!/bin/sh
+# pangolin-cli postinst (install / upgrade / configure)
+
+MARK=/tmp/pangolin-cli.running
+
+mkdir -p /opt/etc/pangolin/sites /opt/etc/pangolin/home
+chmod 700 /opt/etc/pangolin/sites 2>/dev/null || true
+
+# Restart site services that were running before a package upgrade.
+if [ -f "$MARK" ]; then
+    while IFS= read -r _init; do
+        [ -n "$_init" ] || continue
+        if [ -x "$_init" ]; then
+            "$_init" start >/dev/null 2>&1 || true
+        fi
+    done < "$MARK"
+    rm -f "$MARK"
+fi
+
+if [ "${1:-configure}" = "configure" ]; then
+    if ! ls /opt/etc/pangolin/sites/*.env >/dev/null 2>&1; then
+        echo "pangolin-cli installed. Configure a site connection: pangolin-site add"
+    fi
+fi
+
+exit 0
