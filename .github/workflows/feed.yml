@@ -19,6 +19,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: opkg-feed
+  cancel-in-progress: false
+
 jobs:
   feed:
     runs-on: ubuntu-latest
