@@ -2,7 +2,7 @@
 # Keenetic/Netcraze Pangolin CLI installer (Entware opkg feed bootstrap).
 #
 # One-liner:
-#   curl -fsSL https://ptath.github.io/keenetic-pangolin-cli/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/ptath/keenetic-pangolin-cli/main/install.sh | sh
 #
 # What it does:
 #   1. checks Keenetic/Netcraze + Entware + supported architecture (aarch64 / armv7sf)
@@ -20,7 +20,7 @@
 set -u
 
 REPO=ptath/keenetic-pangolin-cli
-PAGES_BASE=https://ptath.github.io/keenetic-pangolin-cli
+RAW_BASE=https://raw.githubusercontent.com/ptath/keenetic-pangolin-cli
 OPKG_CONF=/opt/etc/opkg.conf
 PKG=pangolin-cli
 DAEMON=/opt/bin/pangolin
@@ -153,14 +153,14 @@ if [ "$FEED_ARCH" = "armv7sf-k3.2" ]; then
     warn "сборка для armv7sf-k3.2 экспериментальная (upstream arm32 бинарь собран под ARMv7 с FPU; на soft-float роутерах возможен 'Illegal instruction')."
 fi
 
-feed_url="$PAGES_BASE/$FEED_ARCH"
+feed_url="$RAW_BASE/gh-pages/$FEED_ARCH"
 
 # --- detect existing state ------------------------------------------------
 say "проверяю существующую установку..."
 
 # Existing opkg source
 FEED_LINES=$(grep -nE "^[[:space:]]*src/gz[[:space:]]+pangolin([[:space:]]|$)" "$OPKG_CONF" 2>/dev/null || true)
-FEED_ANY=$(grep -nF "$PAGES_BASE" "$OPKG_CONF" 2>/dev/null || true)
+FEED_ANY=$(grep -nF "$RAW_BASE/gh-pages" "$OPKG_CONF" 2>/dev/null || true)
 HAS_FEED=0
 if [ -n "$FEED_LINES" ] || [ -n "$FEED_ANY" ]; then HAS_FEED=1; fi
 
@@ -232,7 +232,7 @@ if [ "$HAS_FEED" = "1" ]; then
         1) ;;
         2)
             _tmp=$(mktemp /tmp/opkg.conf.XXXXXX)
-            grep -vE "^[[:space:]]*src/gz[[:space:]]+pangolin([[:space:]]|$)" "$OPKG_CONF" | grep -vF "$PAGES_BASE" > "$_tmp" || true
+            grep -vE "^[[:space:]]*src/gz[[:space:]]+pangolin([[:space:]]|$)" "$OPKG_CONF" | grep -vF "$RAW_BASE/gh-pages" > "$_tmp" || true
             mv "$_tmp" "$OPKG_CONF"
             printf 'src/gz pangolin %s\n' "$feed_url" >> "$OPKG_CONF"
             say "источник обновлён: src/gz pangolin $feed_url"

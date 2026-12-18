@@ -61,7 +61,7 @@ Architecture: $PKG_ARCH
 Maintainer: ptath <https://github.com/ptath/keenetic-pangolin-cli>
 Installed-Size: $INSTALLED_SIZE
 Source: https://github.com/fosrl/cli
-Description: Pangolin CLI site client for Keenetic/Netcraze (Entware). Includes the pangolin-site manager and init template; no credentials or site configs are included.
+Description: Pangolin CLI site client for Keenetic/Netcraze (Entware), with the pangolin-site manager and init template.
 EOF
 
 for f in postinst prerm postrm; do

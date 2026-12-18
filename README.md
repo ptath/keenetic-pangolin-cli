@@ -2,7 +2,9 @@
 
 Пакет [Pangolin CLI](https://github.com/fosrl/cli) для роутеров **Keenetic / Netcraze** с Entware: готовый opkg-фид, интерактивный менеджер `pangolin-site` и установщик одной строкой.
 
-Роутер становится **site**-клиентом Pangolin (встроенный `newt`): вся сеть за роутером доступна другим клиентам Pangolin через ресурсы, настроенные в панели Pangolin. Никаких личных реквизитов, паролей или конфигов в репозитории и пакете нет — они создаются только на роутере.
+Роутер становится **site**-клиентом Pangolin (встроенный `newt`): вся сеть за роутером доступна другим клиентам Pangolin через ресурсы, настроенные в панели Pangolin.
+
+Пакет ставит бинарник CLI, менеджер `pangolin-site` и обезличенный шаблон init-скрипта. Подключения создаются на роутере командой `pangolin-site add`.
 
 ## Поддержка архитектур
 
@@ -19,13 +21,13 @@
 По SSH на роутере (от root):
 
 ```sh
-curl -fsSL https://ptath.github.io/keenetic-pangolin-cli/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ptath/keenetic-pangolin-cli/main/install.sh | sh
 ```
 
 Или скачать и запустить вручную:
 
 ```sh
-curl -fsSL https://ptath.github.io/keenetic-pangolin-cli/install.sh -o /tmp/keenetic-pangolin-install.sh
+curl -fsSL https://raw.githubusercontent.com/ptath/keenetic-pangolin-cli/main/install.sh -o /tmp/keenetic-pangolin-install.sh
 sh /tmp/keenetic-pangolin-install.sh
 ```
 
@@ -36,7 +38,7 @@ sh /tmp/keenetic-pangolin-install.sh
    - уже есть источник `pangolin` в `/opt/etc/opkg.conf` — оставить / перезаписать / отмена;
    - уже есть `/opt/bin/pangolin` не из пакета — заменить с бэкапом `pangolin.bak` / заменить без бэкапа / выйти;
    - уже есть init-скрипты `/opt/etc/init.d/S99pangolin*` — оставить как есть (пакет/менеджер установятся, мастер не запускается) / остановить и пройти мастер нового сайта (старые файлы останутся на диске) / отмена.
-3. Добавляет opkg-фид `src/gz pangolin https://ptath.github.io/keenetic-pangolin-cli/<arch>` в `/opt/etc/opkg.conf`.
+3. Добавляет opkg-фид `src/gz pangolin https://raw.githubusercontent.com/ptath/keenetic-pangolin-cli/gh-pages/<arch>` в `/opt/etc/opkg.conf`.
 4. Делает `opkg update`, устанавливает `pangolin-cli` или обновляет его до последней версии из фида.
 5. Запускает интерактивный мастер `pangolin-site add`: спрашивает реквизиты сайта (endpoint, client id, secret), создаёт `/opt/etc/pangolin/sites/<name>.env` (chmod 600) и `/opt/etc/init.d/S99pangolin-<name>`, предлагает сразу запустить.
 
@@ -46,7 +48,7 @@ sh /tmp/keenetic-pangolin-install.sh
 
 ```sh
 # 1. Добавить фид (архитектура: aarch64-k3.10 или armv7sf-k3.2)
-echo 'src/gz pangolin https://ptath.github.io/keenetic-pangolin-cli/aarch64-k3.10' >> /opt/etc/opkg.conf
+echo 'src/gz pangolin https://raw.githubusercontent.com/ptath/keenetic-pangolin-cli/gh-pages/aarch64-k3.10' >> /opt/etc/opkg.conf
 
 # 2. Поставить пакет
 opkg update
@@ -111,12 +113,12 @@ export HOME=/opt/etc/pangolin/home/<name>
 /opt/bin/pangolin up site --id <id> --secret <secret> --endpoint <endpoint> -native-main
 ```
 
-## Безопасность
+## Где хранятся настройки
 
-- В репозитории и в пакете **нет** реквизитов, секретов и сайт-специфичных имён.
-- На роутере `sites/<name>.env` создаётся с правами `600` (только root); init-скрипт секретов не содержит.
-- `Client ID`/`Client secret` передаются бинарю в аргументах командной строки (как в штатном `pangolin up site --id ... --secret ...`).
-- Не публикуйте содержимое `sites/*.env` и не кладите его в git.
+- Параметры подключения создаются мастером `pangolin-site add` и хранятся на роутере в `/opt/etc/pangolin/sites/<name>.env` с правами `600` (доступно только root).
+- Init-скрипт `/opt/etc/init.d/S99pangolin-<name>` генерируется из общего шаблона и секретов не содержит.
+- `Client ID` и `Client secret` передаются бинарю в аргументах командной строки (`pangolin up site --id ... --secret ... --endpoint ...`) — так же, как при штатном запуске Pangolin CLI.
+- Пакет `pangolin-cli` не содержит настроек подключений: после установки в системе есть бинарник, менеджер `pangolin-site` и шаблоны.
 
 ## Обновление
 
@@ -153,7 +155,7 @@ opkg remove pangolin-cli        # удалит бинарь, менеджер и
 Структура:
 
 ```
-install.sh                        # bootstrap-установщик (попадает в корень gh-pages)
+install.sh                        # bootstrap-установщик (исходник в main, копия кладётся в gh-pages)
 packaging/
   builder/opt/bin/pangolin-site  # менеджер, ставится в /opt/bin
   builder/opt/etc/pangolin/...   # шаблон init и пример env
@@ -172,7 +174,7 @@ sh packaging/make-index.sh feed/aarch64-k3.10 aarch64-3.10 0.24.3-1 \
   feed/aarch64-k3.10/pangolin-cli_0.24.3-1_aarch64-3.10.ipk
 ```
 
-Фид публикуется в ветку `gh-pages` (GitHub Pages): каталоги `<arch>/Packages`, `<arch>/Packages.gz`, `<arch>/*.ipk`, плюс `install.sh` и `README.md` в корне.
+Фид публикуется в ветку `gh-pages`: каталоги `<arch>/Packages`, `<arch>/Packages.gz`, `<arch>/*.ipk`, плюс `install.sh` и `README.md` в корне. Для opkg фид доступен по адресу `https://raw.githubusercontent.com/ptath/keenetic-pangolin-cli/gh-pages/<arch>`.
 
 ## Ссылки
 
