@@ -76,6 +76,9 @@ printf '2.0\n' > "$WORK/debian-binary"
 
 IPK="$OUTDIR/${PKG}_${PKGVER}_${PKG_ARCH}.ipk"
 rm -f "$IPK"
-( cd "$WORK" && ar rc "$IPK" debian-binary control.tar.gz data.tar.gz )
+# Entware opkg expects the legacy ipkg container: a gzip-compressed tar
+# holding ./debian-binary, ./data.tar.gz and ./control.tar.gz (NOT an ar archive).
+( cd "$WORK" && tar --owner=0 --group=0 --numeric-owner -czf "$IPK" \
+    ./debian-binary ./data.tar.gz ./control.tar.gz )
 
 echo "$IPK"

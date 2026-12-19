@@ -276,6 +276,14 @@ avail=$(opkg list "$PKG" 2>/dev/null | awk -v p="$PKG" '$1==p {print $3}' | head
 inst=$(opkg list-installed 2>/dev/null | awk -v p="$PKG" '$1==p {print $3}' | head -1)
 [ -n "$avail" ] || die "пакет $PKG не найден в фиде $feed_url (проверьте, что фид опубликован и arch=$FEED_ARCH)"
 
+# Self-heal: opkg may have a package registered as installed with no files on disk
+# (e.g. a previously broken/partial install). Reinstall such a package from scratch.
+if [ -n "$inst" ] && { [ ! -x "$SITE_BIN" ] || [ ! -x "$DAEMON" ]; }; then
+    warn "пакет $PKG $inst числится установленным, но файлы ($SITE_BIN / $DAEMON) отсутствуют — переустанавливаю."
+    opkg remove "$PKG" || die "opkg remove завершился с ошибкой"
+    inst=""
+fi
+
 if [ -z "$inst" ]; then
     say "устанавливаю $PKG $avail..."
     opkg install "$PKG" || die "opkg install завершился с ошибкой"

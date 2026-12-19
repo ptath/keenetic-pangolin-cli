@@ -26,7 +26,7 @@ else
     SHA=$(shasum -a 256 "$IPK" | awk '{print $1}')
 fi
 
-INSTALLED_BYTES=$(ar p "$IPK" data.tar.gz | gzip -dc | wc -c | tr -d ' ')
+INSTALLED_BYTES=$(tar -xzOf "$IPK" ./data.tar.gz | gzip -dc | wc -c | tr -d ' ')
 [ -n "$INSTALLED_BYTES" ] || INSTALLED_BYTES=0
 
 cat > "$FEED_DIR/Packages" <<EOF
