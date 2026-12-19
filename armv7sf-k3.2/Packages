@@ -1,0 +1,11 @@
+Package: pangolin-cli
+Version: 0.24.3-1
+Section: net
+Architecture: armv7-3.2
+Maintainer: ptath <https://github.com/ptath/keenetic-pangolin-cli>
+Installed-Size: 66938880
+Filename: pangolin-cli_0.24.3-1_armv7-3.2.ipk
+Size: 19762169
+SHA256sum: 23adb054afe2d549e73f607f13192a694465b0e44648d22a1efe5737ccef63e1
+Source: https://github.com/fosrl/cli
+Description: Pangolin CLI site client for Keenetic/Netcraze (Entware), with the pangolin-site manager and init template.
