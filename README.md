@@ -1,10 +1,13 @@
 # keenetic-pangolin-cli
 
-Пакет [Pangolin CLI](https://github.com/fosrl/cli) для роутеров **Keenetic / Netcraze** с Entware: готовый opkg-фид, интерактивный менеджер `pangolin-site` и установщик одной строкой.
+Пакет [Pangolin CLI](https://github.com/fosrl/cli) для роутеров **Keenetic / Netcraze** с Entware: готовый opkg-фид, интерактивные менеджеры `pangolin-site` и `pangolin-client` и установщик одной строкой.
 
-Роутер становится **site**-клиентом Pangolin (встроенный `newt`): вся сеть за роутером доступна другим клиентам Pangolin через ресурсы, настроенные в панели Pangolin.
+Роутер может работать как:
 
-Пакет ставит бинарник CLI, менеджер `pangolin-site` и обезличенный шаблон init-скрипта. Подключения создаются на роутере командой `pangolin-site add`.
+- **site** (встроенный `newt`): вся сеть за роутером доступна другим клиентам Pangolin через ресурсы, настроенные в панели Pangolin;
+- **client** (встроенный `olm`): сам роутер получает доступ к ресурсам других сетей Pangolin как machine client.
+
+Пакет ставит бинарник CLI, менеджеры `pangolin-site` / `pangolin-client` и обезличенные шаблоны init-скриптов. Подключения создаются на роутере командами `pangolin-site add` / `pangolin-client add`.
 
 ## Поддержка архитектур
 
@@ -39,12 +42,12 @@ sh /tmp/keenetic-pangolin-install.sh
 2. **Предупреждает о существующем и спрашивает, что делать:**
    - уже есть источник `pangolin` в `/opt/etc/opkg.conf` — оставить / перезаписать / отмена;
    - уже есть `/opt/bin/pangolin` не из пакета — заменить с бэкапом `pangolin.bak` / заменить без бэкапа / выйти;
-   - уже есть init-скрипты `/opt/etc/init.d/S99pangolin*` — оставить как есть (пакет/менеджер установятся, мастер не запускается) / остановить и пройти мастер нового сайта (старые файлы останутся на диске) / отмена.
+   - уже есть init-скрипты `/opt/etc/init.d/S99pangolin*` — оставить как есть (пакет/менеджер установятся, мастер не запускается) / остановить и создать новое подключение через мастер (старые файлы останутся на диске) / отмена.
 3. Добавляет opkg-фид `src/gz pangolin https://raw.githubusercontent.com/ptath/keenetic-pangolin-cli/gh-pages/<arch>` в `/opt/etc/opkg.conf`.
 4. Делает `opkg update`, устанавливает `pangolin-cli` или обновляет его до последней версии из фида.
-5. Запускает интерактивный мастер `pangolin-site add`: спрашивает реквизиты сайта (endpoint, client id, secret), создаёт `/opt/etc/pangolin/sites/<name>.env` (chmod 600) и `/opt/etc/init.d/S99pangolin-<name>`, предлагает сразу запустить.
+5. Предлагает выбрать, что настроить: **site** (`pangolin-site add`), **client** (`pangolin-client add`) или пропустить. Мастер спрашивает реквизиты (endpoint, client id, secret), создаёт env-файл (chmod 600) и init-скрипт, предлагает сразу запустить.
 
-Повторный запуск `install.sh` идемпотентен: если сайты уже настроены, он только обновит пакет до последней версии.
+Повторный запуск `install.sh` идемпотентен: если подключения (site или client) уже настроены, он только обновит пакет до последней версии.
 
 ## Ручная установка (без install.sh)
 
@@ -56,8 +59,8 @@ echo 'src/gz pangolin https://raw.githubusercontent.com/ptath/keenetic-pangolin-
 opkg update
 opkg install pangolin-cli
 
-# 3. Настроить site
-pangolin-site add
+# 3. Настроить site или client
+pangolin-site add              # или: pangolin-client add
 ```
 
 ## pangolin-site
@@ -95,44 +98,96 @@ pangolin-site restart home
 
 > Как работает доступ к сети: роутер поднимает туннель до Pangolin-сервера как site, а конкретные LAN-хосты/порты клиенты получают через **ресурсы Pangolin** (в панели: private resource → target `192.168.x.x:port`, привязанный к сайту). На самом роутере дополнительно ничего открывать/настраивать не нужно.
 
+## pangolin-client
+
+Клиентское подключение (`pangolin up client`, встроенный `olm`): роутер получает доступ к ресурсам других сетей Pangolin как machine client. Доступны ресурсы, выданные этому клиенту в панели Pangolin. LAN-устройства за роутером в этом режиме ресурсы не видят (LAN-шлюз — отдельный, пока экспериментальный режим `--subnet-router`, см. «Ограничения»).
+
+```
+pangolin-client add [name]             создать клиент (интерактивно спросит реквизиты)
+pangolin-client edit <name>            изменить реквизиты/настройки
+pangolin-client remove <name>          остановить и удалить клиент
+pangolin-client list                   список клиентов и статусов
+pangolin-client start|stop|restart [name]
+pangolin-client status [name]
+pangolin-client update                 обновить пакет pangolin-cli через opkg
+pangolin-client help
+```
+
+Мастер `add` спрашивает:
+
+- **имя клиента** — латиница/цифры/`-`/`_` (файлы: `clients/<имя>.env`, `S99pangolin-client-<имя>`);
+- **Endpoint** Pangolin, **Client ID** и **Client secret** (секрет вводится без эха) — реквизиты machine client из панели Pangolin;
+- **имя TUN-интерфейса** (`--interface-name`, по умолчанию `pgc-<имя>`, до 15 символов; не может совпадать с `pangolin` — интерфейсом site — или другим подключением);
+- **MTU** (по умолчанию `1280`);
+- переопределять ли системный DNS (`--override-dns`, по умолчанию `1`; если на Keenetic мешает штатному DNS/ndm — поставьте `0`, тогда клиент не трогает системный резолв);
+- добавлять ли `--prefer-local-routes` (по умолчанию `0`; поставьте `1`, если маршруты клиента пересекаются с локальными или site-маршрутами).
+
+Init-скрипт `/opt/etc/init.d/S99pangolin-client-<name>` запускает
+
+```sh
+pangolin up client --id ... --secret ... --endpoint ... --attach --interface-name pgc-<name> ...
+```
+
+и поддерживает `start | stop | restart | status`, автозапуск при загрузке роутера.
+
+**Site и client одновременно:** интерфейсы разные (`pangolin` у site с `-native-main`, `pgc-<name>` у client), pid/env/HOME раздельные, поэтому оба могут работать на одном роутере. При пересечении маршрутов включите клиенту `--prefer-local-routes`.
+
+Дополнительные параметры в `clients/<name>.env` (правятся вручную, затем `pangolin-client restart <name>`):
+
+- `TUNNEL_DNS=1` — `--tunnel-dns` (DNS через туннель, требует DNS-сервер как ресурс и `UPSTREAM_DNS`);
+- `UPSTREAM_DNS=1.1.1.1,8.8.8.8` — `--upstream-dns`;
+- `SUBNET_ROUTER=1` — `--subnet-router` (экспериментальный режим LAN-шлюза, см. «Ограничения»).
+
 ## Файлы на роутере
 
 | Путь | Назначение |
 |---|---|
 | `/opt/bin/pangolin` | бинарь Pangolin CLI (из релизов `fosrl/cli`) |
-| `/opt/bin/pangolin-site` | менеджер сайтов |
-| `/opt/etc/pangolin/templates/S99pangolin.template` | обезличенный шаблон init-скрипта |
-| `/opt/etc/pangolin/pangolin.env.example` | пример настроек (с пустыми значениями) |
-| `/opt/etc/pangolin/sites/<name>.env` | реквизиты и настройки сайта, chmod 600 |
-| `/opt/etc/init.d/S99pangolin-<name>` | init-скрипт сайта |
-| `/opt/etc/pangolin/home/<name>/` | HOME для экземпляра CLI (конфиг/внутренние логи CLI) |
-| `/opt/var/run/pangolin-<name>.pid` | pid-файл |
+| `/opt/bin/pangolin-site` | менеджер site-подключений |
+| `/opt/bin/pangolin-client` | менеджер client-подключений |
+| `/opt/etc/pangolin/templates/S99pangolin.template` | обезличенный шаблон init-скрипта site |
+| `/opt/etc/pangolin/templates/S99pangolin-client.template` | обезличенный шаблон init-скрипта client |
+| `/opt/etc/pangolin/pangolin.env.example` | пример настроек site (пустые значения) |
+| `/opt/etc/pangolin/pangolin-client.env.example` | пример настроек client (пустые значения) |
+| `/opt/etc/pangolin/sites/<name>.env` | реквизиты и настройки site, chmod 600 |
+| `/opt/etc/pangolin/clients/<name>.env` | реквизиты и настройки client, chmod 600 |
+| `/opt/etc/init.d/S99pangolin-<name>` | init-скрипт site |
+| `/opt/etc/init.d/S99pangolin-client-<name>` | init-скрипт client |
+| `/opt/etc/pangolin/home/<name>/` | HOME для экземпляра site CLI (конфиг/внутренние логи CLI) |
+| `/opt/etc/pangolin/home-client/<name>/` | HOME для экземпляра client CLI |
+| `/opt/var/run/pangolin-<name>.pid` | pid-файл site |
+| `/opt/var/run/pangolin-client-<name>.pid` | pid-файл client |
 
 Демон пишет свой stdout/stderr в `/dev/null` (роутер работает с флеш-накопителя, постоянная запись логов не нужна). Для диагностики можно запустить вручную на переднем плане, посмотрев реквизиты в env-файле:
 
 ```sh
+# site
 export HOME=/opt/etc/pangolin/home/<name>
 /opt/bin/pangolin up site --id <id> --secret <secret> --endpoint <endpoint> -native-main
+
+# client
+export HOME=/opt/etc/pangolin/home-client/<name>
+/opt/bin/pangolin up client --id <id> --secret <secret> --endpoint <endpoint> --attach --interface-name pgc-<name>
 ```
 
 ## Где хранятся настройки
 
-- Параметры подключения создаются мастером `pangolin-site add` и хранятся на роутере в `/opt/etc/pangolin/sites/<name>.env` с правами `600` (доступно только root).
-- Init-скрипт `/opt/etc/init.d/S99pangolin-<name>` генерируется из общего шаблона и секретов не содержит.
-- `Client ID` и `Client secret` передаются бинарю в аргументах командной строки (`pangolin up site --id ... --secret ... --endpoint ...`) — так же, как при штатном запуске Pangolin CLI.
-- Пакет `pangolin-cli` не содержит настроек подключений: после установки в системе есть бинарник, менеджер `pangolin-site` и шаблоны.
+- Параметры подключения создаются мастерами `pangolin-site add` / `pangolin-client add` и хранятся на роутере в `/opt/etc/pangolin/sites/<name>.env` и `/opt/etc/pangolin/clients/<name>.env` с правами `600` (доступно только root).
+- Init-скрипты `/opt/etc/init.d/S99pangolin-<name>` и `/opt/etc/init.d/S99pangolin-client-<name>` генерируются из общих шаблонов и секретов не содержат.
+- `Client ID` и `Client secret` передаются бинарю в аргументах командной строки (`pangolin up site ...` / `pangolin up client ...`) — так же, как при штатном запуске Pangolin CLI.
+- Пакет `pangolin-cli` не содержит настроек подключений: после установки в системе есть бинарник, менеджеры `pangolin-site` / `pangolin-client` и шаблоны.
 
 ## Обновление
 
 Фид собирается автоматически из [релизов fosrl/cli](https://github.com/fosrl/cli/releases) (GitHub Actions: по расписанию, по кнопке и при изменении `packaging/`/`install.sh`).
 
 ```sh
-pangolin-site update
+pangolin-site update      # или pangolin-client update
 # или:
 opkg update && opkg upgrade pangolin-cli
 ```
 
-При обновлении пакета запущенные сайты останавливаются и затем перезапускаются с новым бинарём (это делает prerm/postinst). Повторный запуск `install.sh` тоже обновляет пакет до последней версии в фиде. Пользовательские `sites/*.env` и `S99pangolin-<name>` при обновлении не затираются.
+При обновлении пакета запущенные site- и client-подключения останавливаются и затем перезапускаются с новым бинарём (это делает prerm/postinst). Повторный запуск `install.sh` тоже обновляет пакет до последней версии в фиде. Пользовательские `sites/*.env`, `clients/*.env`, `S99pangolin-<name>`, `S99pangolin-client-<name>` при обновлении не затираются.
 
 Команду `pangolin update` на роутере использовать не нужно: ей требуется `bash`, которого нет в стандартном Entware; обновление делает opkg.
 
@@ -140,15 +195,19 @@ opkg update && opkg upgrade pangolin-cli
 
 ```sh
 pangolin-site list
-pangolin-site remove <name>     # остановит и удалит сайт (init/env/home)
-opkg remove pangolin-cli        # удалит бинарь, менеджер и шаблон
+pangolin-site remove <name>     # остановит и удалит site (init/env/home)
+pangolin-client list
+pangolin-client remove <name>   # остановит и удалит client (init/env/home)
+opkg remove pangolin-cli        # удалит бинарь, менеджеры и шаблоны
 ```
 
 Строку `src/gz pangolin ...` из `/opt/etc/opkg.conf` при необходимости уберите вручную.
 
 ## Ограничения
 
-- Пока поддерживается только роль **site**. Роль client и опциональный watchdog в планах.
+- **site**: роутер отдаёт свою LAN другим клиентам Pangolin через ресурсы панели.
+- **client**: сам роутер получает доступ к ресурсам других сетей Pangolin. Доступ для LAN-устройств через `--subnet-router` (SNAT в tunnel IP через nftables, требует поддержки nf_tables в ядре KeeneticOS) — экспериментальный и на KeeneticOS не проверялся; DNS для LAN-устройств в этом режиме не настраивается.
+- Опциональный watchdog в планах.
 - `armv7sf-k3.2` — эксперимент (см. таблицу архитектур).
 - Для MIPS-роутеров Keenetic/Netcraze решений нет: upstream не собирает Pangolin CLI под MIPS.
 
@@ -159,21 +218,24 @@ opkg remove pangolin-cli        # удалит бинарь, менеджер и
 ```
 install.sh                        # bootstrap-установщик (исходник в main, копия кладётся в gh-pages)
 packaging/
-  builder/opt/bin/pangolin-site  # менеджер, ставится в /opt/bin
-  builder/opt/etc/pangolin/...   # шаблон init и пример env
-  control/                       # postinst / prerm / postrm
-  build-ipk.sh                   # сборка ipk
-  make-index.sh                  # Packages + Packages.gz
-.github/workflows/feed.yml       # сборка фида из релизов fosrl/cli -> gh-pages
+  opkg-revision                   # ревизия opkg-пакета (версия = <upstream>-<revision>)
+  builder/opt/bin/pangolin-site   # менеджер site, ставится в /opt/bin
+  builder/opt/bin/pangolin-client # менеджер client, ставится в /opt/bin
+  builder/opt/etc/pangolin/...    # шаблоны init и примеры env
+  control/                        # postinst / prerm / postrm
+  build-ipk.sh                    # сборка ipk
+  make-index.sh                   # Packages + Packages.gz
+.github/workflows/feed.yml        # сборка фида из релизов fosrl/cli -> gh-pages
 ```
 
 Локальная сборка пакета:
 
 ```sh
-sh packaging/build-ipk.sh aarch64-k3.10 aarch64-3.10 0.24.3-1 \
+VER=0.24.3-$(cat packaging/opkg-revision)
+sh packaging/build-ipk.sh aarch64-k3.10 aarch64-3.10 "$VER" \
   dist/pangolin-cli_linux_arm64 feed/aarch64-k3.10
-sh packaging/make-index.sh feed/aarch64-k3.10 aarch64-3.10 0.24.3-1 \
-  feed/aarch64-k3.10/pangolin-cli_0.24.3-1_aarch64-3.10.ipk
+sh packaging/make-index.sh feed/aarch64-k3.10 aarch64-3.10 "$VER" \
+  "feed/aarch64-k3.10/pangolin-cli_${VER}_aarch64-3.10.ipk"
 ```
 
 Фид публикуется в ветку `gh-pages`: каталоги `<arch>/Packages`, `<arch>/Packages.gz`, `<arch>/*.ipk`, плюс `install.sh` и `README.md` в корне. Для opkg фид доступен по адресу `https://raw.githubusercontent.com/ptath/keenetic-pangolin-cli/gh-pages/<arch>`.

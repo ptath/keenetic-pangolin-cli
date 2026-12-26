@@ -40,8 +40,10 @@ jobs:
           fi
           V="${V#v}"
           [ -n "$V" ] || { echo "failed to resolve fosrl/cli version" >&2; exit 1; }
+          REV=$(tr -d '[:space:]' < packaging/opkg-revision 2>/dev/null || true)
+          [ -n "$REV" ] || REV=1
           echo "version=$V" >> "$GITHUB_OUTPUT"
-          echo "pkgver=${V}-1" >> "$GITHUB_OUTPUT"
+          echo "pkgver=${V}-${REV}" >> "$GITHUB_OUTPUT"
 
       - name: Skip if scheduled and already published
         id: skip

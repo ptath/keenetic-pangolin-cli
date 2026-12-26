@@ -9,8 +9,8 @@
 #   2. warns about existing opkg source / manual binary / existing init scripts
 #      and asks what to do with them
 #   3. adds the opkg feed to /opt/etc/opkg.conf
-#   4. installs or upgrades the pangolin-cli package (binary + pangolin-site manager)
-#   5. runs the "pangolin-site add" wizard to create a site connection
+#   4. installs or upgrades the pangolin-cli package (binary + pangolin-site + pangolin-client managers)
+#   5. runs the "pangolin-site add" or "pangolin-client add" wizard
 #
 # Idempotent: safe to re-run to update pangolin-cli to the latest version.
 #
@@ -25,7 +25,9 @@ OPKG_CONF=/opt/etc/opkg.conf
 PKG=pangolin-cli
 DAEMON=/opt/bin/pangolin
 SITE_BIN=/opt/bin/pangolin-site
+CLIENT_BIN=/opt/bin/pangolin-client
 SITES_DIR=/opt/etc/pangolin/sites
+CLIENTS_DIR=/opt/etc/pangolin/clients
 INIT_DIR=/opt/etc/init.d
 
 PATH=/opt/sbin:/opt/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH
@@ -210,11 +212,12 @@ PKG_INSTALLED=0
 if opkg list-installed 2>/dev/null | awk -v p="$PKG" '$1==p {found=1} END {exit !found}'; then
     PKG_INSTALLED=1
 fi
-if [ -d "$SITES_DIR" ] && [ -n "$(ls -A "$SITES_DIR" 2>/dev/null | grep '\.env$' || true)" ]; then
-    HAS_SITES=1
-else
-    HAS_SITES=0
-fi
+HAS_CONFIGS=0
+for _dir in "$SITES_DIR" "$CLIENTS_DIR"; do
+    if [ -d "$_dir" ] && [ -n "$(ls -A "$_dir" 2>/dev/null | grep '\.env$' || true)" ]; then
+        HAS_CONFIGS=1
+    fi
+done
 
 # --- decisions before touching anything -----------------------------------
 SKIP_WIZARD=0
@@ -227,7 +230,7 @@ if [ -n "$INIT_FOUND" ]; then
     warn "пакет $PKG не ставит и не изменяет init-скрипты; файлы выше будут затронуты только по вашему выбору."
     choose "Что сделать с существующими init-скриптами?" \
         "Оставить как есть: установить/обновить пакет и выйти без мастера" \
-        "Остановить их и продолжить установку нового сайта через мастер (файлы останутся на диске)" \
+        "Остановить их и создать новое подключение через мастер (файлы останутся на диске)" \
         "Отмена (ничего не менять)"
     case "$CHOICE" in
         1) SKIP_WIZARD=1 ;;
@@ -236,8 +239,8 @@ if [ -n "$INIT_FOUND" ]; then
     esac
 fi
 
-if [ "$HAS_SITES" = "1" ]; then
-    say "уже настроены сайты Pangolin ($SITES_DIR/*.env) — мастер не запускаю, только обновление."
+if [ "$HAS_CONFIGS" = "1" ]; then
+    say "уже настроены подключения Pangolin ($SITES_DIR, $CLIENTS_DIR) — мастер не запускаю, только обновление."
     SKIP_WIZARD=1
 fi
 
@@ -312,8 +315,16 @@ inst=$(opkg list-installed 2>/dev/null | awk -v p="$PKG" '$1==p {print $3}' | he
 
 # Self-heal: opkg may have a package registered as installed with no files on disk
 # (e.g. a previously broken/partial install). Reinstall such a package from scratch.
-if [ -n "$inst" ] && { [ ! -x "$SITE_BIN" ] || [ ! -x "$DAEMON" ]; }; then
-    warn "пакет $PKG $inst числится установленным, но файлы ($SITE_BIN / $DAEMON) отсутствуют — переустанавливаю."
+_incomplete=0
+if [ -n "$inst" ]; then
+    if [ ! -x "$SITE_BIN" ] || [ ! -x "$DAEMON" ]; then
+        _incomplete=1
+    elif [ "$inst" = "$avail" ] && [ ! -x "$CLIENT_BIN" ]; then
+        _incomplete=1
+    fi
+fi
+if [ "$_incomplete" = "1" ]; then
+    warn "пакет $PKG $inst числится установленным, но файлы отсутствуют — переустанавливаю."
     opkg remove "$PKG" || die "opkg remove завершился с ошибкой"
     inst=""
 fi
@@ -334,24 +345,31 @@ else
 fi
 
 [ -x "$SITE_BIN" ] || die "не найден $SITE_BIN — установка пакета прошла не так"
+[ -x "$CLIENT_BIN" ] || die "не найден $CLIENT_BIN — установка пакета прошла не так"
 
 if [ "$SKIP_WIZARD" = "1" ]; then
     say "готово. Мастер не запускался."
-    say "Управление: pangolin-site help"
+    say "Управление: pangolin-site help | pangolin-client help"
     exit 0
 fi
 
 # --- wizard ---------------------------------------------------------------
-if ask_yes "Настроить новый Pangolin site сейчас? [Y/n]" "y"; then
-    if [ -n "$TTY" ]; then
-        "$SITE_BIN" add < "$TTY"
-    else
-        "$SITE_BIN" add
-    fi
-else
-    say "Мастер пропущен. Запустить позже: pangolin-site add"
-fi
+choose "Что настроить сейчас?" \
+    "Site-подключение (сайт: pangolin-site)" \
+    "Client-подключение (клиент: pangolin-client)" \
+    "Пропустить"
+case "$CHOICE" in
+    1)
+        if [ -n "$TTY" ]; then "$SITE_BIN" add < "$TTY"; else "$SITE_BIN" add; fi
+        ;;
+    2)
+        if [ -n "$TTY" ]; then "$CLIENT_BIN" add < "$TTY"; else "$CLIENT_BIN" add; fi
+        ;;
+    *)
+        say "Мастер пропущен. Запустить позже: pangolin-site add (site) или pangolin-client add (client)"
+        ;;
+esac
 
 say "готово."
-say "Управление: pangolin-site help"
-say "Обновление: pangolin-site update  (или opkg update && opkg upgrade $PKG)"
+say "Управление: pangolin-site help | pangolin-client help"
+say "Обновление: pangolin-site update или pangolin-client update (или opkg update && opkg upgrade $PKG)"

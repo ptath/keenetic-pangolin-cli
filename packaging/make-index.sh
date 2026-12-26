@@ -40,7 +40,7 @@ Filename: $FNAME
 Size: $SIZE
 SHA256sum: $SHA
 Source: https://github.com/fosrl/cli
-Description: Pangolin CLI site client for Keenetic/Netcraze (Entware), with the pangolin-site manager and init template.
+Description: Pangolin CLI site/client tools for Keenetic/Netcraze (Entware), with pangolin-site and pangolin-client managers and init templates.
 EOF
 
 gzip -9nc "$FEED_DIR/Packages" > "$FEED_DIR/Packages.gz"

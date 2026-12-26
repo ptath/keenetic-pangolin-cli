@@ -19,7 +19,7 @@ fi
 
 if [ "${1:-configure}" = "configure" ]; then
     if ! ls /opt/etc/pangolin/sites/*.env >/dev/null 2>&1; then
-        echo "pangolin-cli installed. Configure a site connection: pangolin-site add"
+        echo "pangolin-cli installed. Configure a connection: pangolin-site add (site) or pangolin-client add (client)"
     fi
 fi
 

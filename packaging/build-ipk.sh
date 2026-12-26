@@ -41,13 +41,24 @@ chmod 755 "$DATA/opt/bin/pangolin"
 cp "$ROOT/builder/opt/bin/pangolin-site" "$DATA/opt/bin/pangolin-site"
 chmod 755 "$DATA/opt/bin/pangolin-site"
 
+cp "$ROOT/builder/opt/bin/pangolin-client" "$DATA/opt/bin/pangolin-client"
+chmod 755 "$DATA/opt/bin/pangolin-client"
+
 cp "$ROOT/builder/opt/etc/pangolin/templates/S99pangolin.template" \
    "$DATA/opt/etc/pangolin/templates/S99pangolin.template"
 chmod 644 "$DATA/opt/etc/pangolin/templates/S99pangolin.template"
 
+cp "$ROOT/builder/opt/etc/pangolin/templates/S99pangolin-client.template" \
+   "$DATA/opt/etc/pangolin/templates/S99pangolin-client.template"
+chmod 644 "$DATA/opt/etc/pangolin/templates/S99pangolin-client.template"
+
 cp "$ROOT/builder/opt/etc/pangolin/pangolin.env.example" \
    "$DATA/opt/etc/pangolin/pangolin.env.example"
 chmod 600 "$DATA/opt/etc/pangolin/pangolin.env.example"
+
+cp "$ROOT/builder/opt/etc/pangolin/pangolin-client.env.example" \
+   "$DATA/opt/etc/pangolin/pangolin-client.env.example"
+chmod 600 "$DATA/opt/etc/pangolin/pangolin-client.env.example"
 
 SIZE_KB=$(du -sk "$DATA" | awk '{print $1}')
 INSTALLED_SIZE=$((SIZE_KB * 1024))
@@ -61,7 +72,7 @@ Architecture: $PKG_ARCH
 Maintainer: ptath <https://github.com/ptath/keenetic-pangolin-cli>
 Installed-Size: $INSTALLED_SIZE
 Source: https://github.com/fosrl/cli
-Description: Pangolin CLI site client for Keenetic/Netcraze (Entware), with the pangolin-site manager and init template.
+Description: Pangolin CLI site/client tools for Keenetic/Netcraze (Entware), with pangolin-site and pangolin-client managers and init templates.
 EOF
 
 for f in postinst prerm postrm; do
