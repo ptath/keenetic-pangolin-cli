@@ -5,6 +5,9 @@
 #
 # busybox-compatible (Entware on Keenetic/Netcraze); no bashisms, no ssd -R.
 
+PATH=/opt/sbin:/opt/bin:/opt/usr/sbin:/opt/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
 # @SITE_NAME@ is replaced with the instance name when the script is generated.
 # The fallback keeps the raw template usable if executed directly.
 SITE="@SITE_NAME@"

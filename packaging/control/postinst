@@ -1,6 +1,9 @@
 #!/bin/sh
 # pangolin-cli postinst (install / upgrade / configure)
 
+PATH=/opt/sbin:/opt/bin:/opt/usr/sbin:/opt/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
 MARK=/tmp/pangolin-cli.running
 
 mkdir -p /opt/etc/pangolin/sites /opt/etc/pangolin/clients \

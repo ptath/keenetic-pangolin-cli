@@ -1,6 +1,9 @@
 #!/bin/sh
 # pangolin-cli prerm (upgrade / remove)
 
+PATH=/opt/sbin:/opt/bin:/opt/usr/sbin:/opt/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
 MARK=/tmp/pangolin-cli.running
 
 stop_site() { # $1 = init script path

@@ -11,6 +11,11 @@
 
 set -u
 
+# /opt/bin before /opt/usr/bin: on Keenetic the stock busybox wget lives in
+# /opt/usr/bin, while HTTPS-capable wget-ssl (needed by opkg) is /opt/bin/wget.
+PATH=/opt/sbin:/opt/bin:/opt/usr/sbin:/opt/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
 SITES_DIR=/opt/etc/pangolin/sites
 TEMPLATE=/opt/etc/pangolin/templates/S99pangolin.template
 INIT_DIR=/opt/etc/init.d
