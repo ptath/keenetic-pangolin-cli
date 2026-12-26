@@ -155,6 +155,40 @@ fi
 
 feed_url="$RAW_BASE/gh-pages/$FEED_ARCH"
 
+# --- HTTPS-capable wget for opkg ------------------------------------------
+# opkg downloads feeds through wget from PATH. On a clean Entware that is the
+# busybox wget without HTTPS support, so the raw.githubusercontent.com feed
+# cannot be fetched. Install wget-ssl + ca-bundle from the Entware HTTP mirror.
+ensure_wget_https() {
+    _test_url="$RAW_BASE/gh-pages/$FEED_ARCH/Packages.gz"
+    if wget -q -O /dev/null "$_test_url" >/dev/null 2>&1; then
+        return 0
+    fi
+    warn "wget не умеет скачивать HTTPS (нужен opkg для фида); ставлю wget-ssl и ca-bundle из Entware..."
+    _attempt=1
+    while [ "$_attempt" -le 3 ]; do
+        _to_install=""
+        for _p in wget-ssl ca-bundle; do
+            if ! opkg list-installed 2>/dev/null | awk -v p="$_p" '$1==p {f=1} END {exit !f}'; then
+                _to_install="$_to_install $_p"
+            fi
+        done
+        [ -n "$_to_install" ] || break
+        if ! opkg install $_to_install; then
+            say "обновляю списки пакетов Entware (opkg update)..."
+            opkg update || true
+        fi
+        _attempt=$((_attempt + 1))
+    done
+    hash -r 2>/dev/null || true
+    if wget -q -O /dev/null "$_test_url" >/dev/null 2>&1; then
+        say "HTTPS для opkg готов (wget-ssl)"
+        return 0
+    fi
+    die "не удалось включить HTTPS для opkg. Установите вручную 'opkg install wget-ssl ca-bundle' и повторите."
+}
+ensure_wget_https
+
 # --- detect existing state ------------------------------------------------
 say "проверяю существующую установку..."
 

@@ -16,6 +16,8 @@
 
 Нужен установленный **Entware** на USB-накопителе (`/opt`) и включённый запуск скриптов OPKG в веб-интерфейсе KeeneticOS.
 
+Для HTTPS-фида (`raw.githubusercontent.com`) `opkg` нужен `wget` с поддержкой TLS. Если на роутере его нет (стандартный busybox `wget` не умеет HTTPS), `install.sh` сам поставит `wget-ssl` и `ca-bundle` из репозитория Entware.
+
 ## Быстрая установка
 
 По SSH на роутере (от root):
