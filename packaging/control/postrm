@@ -1,8 +1,19 @@
 #!/bin/sh
 # pangolin-cli postrm
-# Site configs (/opt/etc/pangolin/sites/*.env) and generated init scripts are
-# user data and are intentionally kept on package removal.
+# Site/client configs and generated init scripts are user data and are kept on
+# package removal.
 
-echo "POSTRM args=[$*] marker=[$(cat /tmp/pangolin-cli.running 2>/dev/null | tr '\n' ' ')]" >> /opt/pkg-debug.log
-rm -f /tmp/pangolin-cli.running 2>/dev/null || true
+PATH=/opt/sbin:/opt/bin:/opt/usr/sbin:/opt/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+MARK=/tmp/pangolin-cli.running
+
+# On upgrade opkg calls the OLD package's postrm with args "upgrade <newver>"
+# after the old prerm. Do not delete the marker then: the new postinst reads it
+# to regenerate init scripts and restart services that were running.
+case "${1:-}" in
+    upgrade) ;;
+    *) rm -f "$MARK" ;;
+esac
+
 exit 0

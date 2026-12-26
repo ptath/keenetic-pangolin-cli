@@ -5,7 +5,6 @@ PATH=/opt/sbin:/opt/bin:/opt/usr/sbin:/opt/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 
 MARK=/tmp/pangolin-cli.running
-echo "PRERM args=[$*] start marker=[$(cat "$MARK" 2>/dev/null | tr '\n' ' ')]" >> /opt/pkg-debug.log
 
 stop_init() { # $1 = init script path
     _init=$1
@@ -29,5 +28,4 @@ for _init in /opt/etc/init.d/S99pangolin-*; do
     stop_init "$_init"
 done
 
-echo "PRERM done marker=[$(cat "$MARK" 2>/dev/null | tr '\n' ' ')]" >> /opt/pkg-debug.log
 exit 0
