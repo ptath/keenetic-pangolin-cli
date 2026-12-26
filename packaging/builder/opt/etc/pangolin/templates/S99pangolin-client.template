@@ -43,6 +43,23 @@ ARGS="up client --id $CLIENT_ID --secret $CLIENT_SECRET --endpoint $PANGOLIN_END
 [ -n "${UPSTREAM_DNS:-}" ] && ARGS="$ARGS --upstream-dns $UPSTREAM_DNS"
 [ "${PREFER_LOCAL_ROUTES:-0}" = "1" ] && ARGS="$ARGS --prefer-local-routes"
 
+# At boot rc.unslung starts init scripts before the WAN interface is up; the
+# olm client exits immediately if the server is unreachable on start. Wait for
+# the default route (up to ~60s) before launching. When started manually with
+# network already up this returns immediately.
+wait_network() {
+    i=0
+    while [ "$i" -lt 30 ]; do
+        if ip route 2>/dev/null | grep -qE '^(default|0\.0\.0\.0/0)'; then
+            sleep 2
+            return 0
+        fi
+        sleep 2
+        i=$((i + 1))
+    done
+    return 1
+}
+
 # List pids of this instance (matches executable, subcommand and client id,
 # so site and several client instances can coexist on one router).
 find_pids() {
@@ -103,6 +120,7 @@ case "$1" in
         fi
         export HOME="$HOME_DIR"
         mkdir -p "$HOME_DIR" /opt/var/run
+        wait_network || echo "pangolin-client($NAME): no default route after 60s, starting anyway"
         printf 'Starting %s... ' "$DESC"
         # Output goes to /dev/null on purpose: the router runs from flash, no log file writes.
         start-stop-daemon -S -b -m -p "$PIDFILE" -x "$DAEMON" -- $ARGS >/dev/null 2>&1
