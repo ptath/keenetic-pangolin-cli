@@ -3,5 +3,6 @@
 # Site configs (/opt/etc/pangolin/sites/*.env) and generated init scripts are
 # user data and are intentionally kept on package removal.
 
+echo "POSTRM args=[$*] marker=[$(cat /tmp/pangolin-cli.running 2>/dev/null | tr '\n' ' ')]" >> /opt/pkg-debug.log
 rm -f /tmp/pangolin-cli.running 2>/dev/null || true
 exit 0
