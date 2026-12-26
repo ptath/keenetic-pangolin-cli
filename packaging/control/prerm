@@ -1,12 +1,12 @@
 #!/bin/sh
-# pangolin-cli prerm (upgrade / remove)
+# pangolin-cli prerm (upgrade / remove / deconfigure)
 
 PATH=/opt/sbin:/opt/bin:/opt/usr/sbin:/opt/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 
 MARK=/tmp/pangolin-cli.running
 
-stop_site() { # $1 = init script path
+stop_init() { # $1 = init script path
     _init=$1
     [ -f "$_init" ] || return 0
     if [ -x "$_init" ]; then
@@ -16,25 +16,16 @@ stop_site() { # $1 = init script path
     fi
 }
 
-case "${1:-}" in
-    upgrade)
-        # Stop running sites and remember them so postinst can start them again
-        # with the new binary.
-        : > "$MARK"
-        for _init in /opt/etc/init.d/S99pangolin-*; do
-            [ -f "$_init" ] || continue
-            if [ -x "$_init" ] && "$_init" status >/dev/null 2>&1; then
-                printf '%s\n' "$_init" >> "$MARK"
-                stop_site "$_init"
-            fi
-        done
-        ;;
-    remove|deconfigure)
-        for _init in /opt/etc/init.d/S99pangolin-*; do
-            [ -f "$_init" ] || continue
-            stop_site "$_init"
-        done
-        ;;
-esac
+# Remember which services were running and stop them all. On upgrade opkg runs
+# the new postinst afterwards, which regenerates init scripts and starts back
+# everything listed in $MARK. On remove postrm deletes the marker.
+: > "$MARK"
+for _init in /opt/etc/init.d/S99pangolin-*; do
+    [ -f "$_init" ] || continue
+    if [ -x "$_init" ] && "$_init" status >/dev/null 2>&1; then
+        printf '%s\n' "$_init" >> "$MARK"
+    fi
+    stop_init "$_init"
+done
 
 exit 0
