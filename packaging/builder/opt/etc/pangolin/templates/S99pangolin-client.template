@@ -15,6 +15,7 @@ case "$NAME" in *"@"*) NAME=$(basename "$0" | sed 's/^S99pangolin-client-//') ;;
 ENVFILE=/opt/etc/pangolin/clients/$NAME.env
 DAEMON=/opt/bin/pangolin
 PIDFILE=/opt/var/run/pangolin-client-$NAME.pid
+WAITPIDFILE=/opt/var/run/pangolin-client-$NAME.wait.pid
 HOME_DIR=/opt/etc/pangolin/home-client/$NAME
 DESC="Pangolin client ($NAME)"
 
@@ -44,20 +45,30 @@ ARGS="up client --id $CLIENT_ID --secret $CLIENT_SECRET --endpoint $PANGOLIN_END
 [ "${PREFER_LOCAL_ROUTES:-0}" = "1" ] && ARGS="$ARGS --prefer-local-routes"
 
 # At boot rc.unslung starts init scripts before the WAN interface is up; the
-# olm client exits immediately if the server is unreachable on start. Wait for
-# the default route (up to ~60s) before launching. When started manually with
-# network already up this returns immediately.
-wait_network() {
-    i=0
-    while [ "$i" -lt 30 ]; do
-        if ip route 2>/dev/null | grep -qE '^(default|0\.0\.0\.0/0)'; then
+# olm client exits immediately if the server is unreachable on start. We must
+# NOT sleep in the foreground here: rc.unslung is sourced by KeeneticOS during
+# boot and blocking it can trip the hardware watchdog. Instead spawn a detached
+# helper that waits for the default route and then runs this script's start.
+has_default_route() {
+    ip route 2>/dev/null | grep -qE '^(default|0\.0\.0\.0/0)'
+}
+
+spawn_wait_start() {
+    _init=/opt/etc/init.d/S99pangolin-client-$NAME
+    start-stop-daemon -S -b -m -p "$WAITPIDFILE" -x /bin/sh -- -c '
+        export PATH=/opt/sbin:/opt/bin:/opt/usr/sbin:/opt/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin
+        i=0
+        while [ "$i" -lt 45 ]; do
+            if ip route 2>/dev/null | grep -qE "^(default|0\.0\.0\.0/0)"; then
+                sleep 2
+                "$1" start >/dev/null 2>&1
+                exit 0
+            fi
             sleep 2
-            return 0
-        fi
-        sleep 2
-        i=$((i + 1))
-    done
-    return 1
+            i=$((i + 1))
+        done
+        exit 1
+    ' sh "$_init" >/dev/null 2>&1
 }
 
 # List pids of this instance (matches executable, subcommand and client id,
@@ -120,7 +131,16 @@ case "$1" in
         fi
         export HOME="$HOME_DIR"
         mkdir -p "$HOME_DIR" /opt/var/run
-        wait_network || echo "pangolin-client($NAME): no default route after 60s, starting anyway"
+        if ! has_default_route; then
+            if [ -f "$WAITPIDFILE" ] && kill -0 "$(cat "$WAITPIDFILE" 2>/dev/null)" 2>/dev/null; then
+                echo "pangolin-client($NAME): already waiting for network"
+                exit 0
+            fi
+            printf 'Starting %s (waiting for network)... ' "$DESC"
+            spawn_wait_start
+            echo "scheduled"
+            exit 0
+        fi
         printf 'Starting %s... ' "$DESC"
         # Output goes to /dev/null on purpose: the router runs from flash, no log file writes.
         start-stop-daemon -S -b -m -p "$PIDFILE" -x "$DAEMON" -- $ARGS >/dev/null 2>&1
@@ -131,6 +151,10 @@ case "$1" in
         ;;
     stop)
         printf 'Stopping %s... ' "$DESC"
+        if [ -f "$WAITPIDFILE" ]; then
+            kill "$(cat "$WAITPIDFILE" 2>/dev/null)" 2>/dev/null
+            rm -f "$WAITPIDFILE"
+        fi
         STOPPED=""
         for P in $(find_pids); do
             kill "$P" 2>/dev/null
@@ -157,6 +181,9 @@ case "$1" in
         PIDS=$(find_pids)
         if [ -n "$PIDS" ]; then
             echo "running (pid $(echo $PIDS | awk '{print $1}'))"
+        elif [ -f "$WAITPIDFILE" ] && kill -0 "$(cat "$WAITPIDFILE" 2>/dev/null)" 2>/dev/null; then
+            echo "waiting for network"
+            exit 1
         else
             echo "not running"
             exit 1
