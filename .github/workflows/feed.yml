@@ -31,11 +31,15 @@ jobs:
 
       - name: Resolve upstream version
         id: ver
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           V="${{ inputs.version }}"
           if [ -z "$V" ]; then
-            V=$(curl -fsSL https://api.github.com/repos/fosrl/cli/releases/latest \
+            V=$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              https://api.github.com/repos/fosrl/cli/releases/latest \
               | grep -o '"tag_name": *"[^"]*"' | head -1 | sed 's/.*"\(.*\)"/\1/')
           fi
           V="${V#v}"
