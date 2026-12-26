@@ -67,6 +67,7 @@ mkdir -p "$WORK/control"
 cat > "$WORK/control/control" <<EOF
 Package: $PKG
 Version: $PKGVER
+Depends: iptables
 Section: net
 Architecture: $PKG_ARCH
 Maintainer: ptath <https://github.com/ptath/keenetic-pangolin-cli>

@@ -5,7 +5,10 @@
 #
 # busybox-compatible (Entware on Keenetic/Netcraze); no bashisms, no ssd -R.
 
-NAME=$(basename "$0" | sed 's/^S99pangolin-client-//')
+# @CLIENT_NAME@ is replaced with the instance name when the script is generated.
+# The fallback keeps the raw template usable if executed directly.
+NAME="@CLIENT_NAME@"
+case "$NAME" in *"@"*) NAME=$(basename "$0" | sed 's/^S99pangolin-client-//') ;; esac
 ENVFILE=/opt/etc/pangolin/clients/$NAME.env
 DAEMON=/opt/bin/pangolin
 PIDFILE=/opt/var/run/pangolin-client-$NAME.pid
@@ -36,12 +39,52 @@ ARGS="up client --id $CLIENT_ID --secret $CLIENT_SECRET --endpoint $PANGOLIN_END
 [ "${TUNNEL_DNS:-0}" = "1" ] && ARGS="$ARGS --tunnel-dns"
 [ -n "${UPSTREAM_DNS:-}" ] && ARGS="$ARGS --upstream-dns $UPSTREAM_DNS"
 [ "${PREFER_LOCAL_ROUTES:-0}" = "1" ] && ARGS="$ARGS --prefer-local-routes"
-[ "${SUBNET_ROUTER:-0}" = "1" ] && ARGS="$ARGS --subnet-router"
 
 # List pids of this instance (matches executable, subcommand and client id,
 # so site and several client instances can coexist on one router).
 find_pids() {
     ps w 2>/dev/null | grep -v grep | grep -F "$DAEMON" | grep -F "up client" | grep -F "$CLIENT_ID" | awk '{print $1}'
+}
+
+# LAN gateway (SUBNET_ROUTER=1): KeeneticOS 4.9 kernels have no nf_tables, so
+# olm's built-in --subnet-router (nftables) cannot work here. Instead we use
+# legacy iptables from Entware: MASQUERADE LAN traffic leaving the tunnel
+# interface to the tunnel IP and accept forwarding in both directions.
+IPTABLES=""
+if command -v iptables >/dev/null 2>&1; then
+    IPTABLES=$(command -v iptables)
+elif [ -x /opt/sbin/iptables ]; then
+    IPTABLES=/opt/sbin/iptables
+fi
+
+lan_nat_apply() {
+    [ "${SUBNET_ROUTER:-0}" = "1" ] || return 0
+    if [ -z "$IPTABLES" ]; then
+        echo "pangolin-client($NAME): iptables not found — install it: opkg install iptables"
+        return 1
+    fi
+    "$IPTABLES" -t nat -C POSTROUTING -o "$INTERFACE" -j MASQUERADE 2>/dev/null || \
+        "$IPTABLES" -t nat -A POSTROUTING -o "$INTERFACE" -j MASQUERADE || return 1
+    "$IPTABLES" -C FORWARD -o "$INTERFACE" -j ACCEPT 2>/dev/null || \
+        "$IPTABLES" -I FORWARD 1 -o "$INTERFACE" -j ACCEPT || return 1
+    "$IPTABLES" -C FORWARD -i "$INTERFACE" -j ACCEPT 2>/dev/null || \
+        "$IPTABLES" -I FORWARD 1 -i "$INTERFACE" -j ACCEPT || return 1
+    return 0
+}
+
+lan_nat_remove() {
+    [ "${SUBNET_ROUTER:-0}" = "1" ] || return 0
+    [ -n "$IPTABLES" ] || return 0
+    while "$IPTABLES" -t nat -C POSTROUTING -o "$INTERFACE" -j MASQUERADE 2>/dev/null; do
+        "$IPTABLES" -t nat -D POSTROUTING -o "$INTERFACE" -j MASQUERADE || break
+    done
+    while "$IPTABLES" -C FORWARD -o "$INTERFACE" -j ACCEPT 2>/dev/null; do
+        "$IPTABLES" -D FORWARD -o "$INTERFACE" -j ACCEPT || break
+    done
+    while "$IPTABLES" -C FORWARD -i "$INTERFACE" -j ACCEPT 2>/dev/null; do
+        "$IPTABLES" -D FORWARD -i "$INTERFACE" -j ACCEPT || break
+    done
+    return 0
 }
 
 case "$1" in
@@ -61,6 +104,9 @@ case "$1" in
         # Output goes to /dev/null on purpose: the router runs from flash, no log file writes.
         start-stop-daemon -S -b -m -p "$PIDFILE" -x "$DAEMON" -- $ARGS >/dev/null 2>&1
         echo "done"
+        if ! lan_nat_apply; then
+            echo "pangolin-client($NAME): LAN gateway rules were not applied"
+        fi
         ;;
     stop)
         printf 'Stopping %s... ' "$DESC"
@@ -78,6 +124,7 @@ case "$1" in
             kill -0 "$P" 2>/dev/null && kill -9 "$P" 2>/dev/null
         done
         rm -f "$PIDFILE"
+        lan_nat_remove
         echo "done"
         ;;
     restart|force-reload)

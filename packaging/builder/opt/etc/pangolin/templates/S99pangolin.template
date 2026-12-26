@@ -5,7 +5,10 @@
 #
 # busybox-compatible (Entware on Keenetic/Netcraze); no bashisms, no ssd -R.
 
-SITE=$(basename "$0" | sed 's/^S99pangolin-//')
+# @SITE_NAME@ is replaced with the instance name when the script is generated.
+# The fallback keeps the raw template usable if executed directly.
+SITE="@SITE_NAME@"
+case "$SITE" in *"@"*) SITE=$(basename "$0" | sed 's/^S99pangolin-//') ;; esac
 ENVFILE=/opt/etc/pangolin/sites/$SITE.env
 DAEMON=/opt/bin/pangolin
 PIDFILE=/opt/var/run/pangolin-$SITE.pid

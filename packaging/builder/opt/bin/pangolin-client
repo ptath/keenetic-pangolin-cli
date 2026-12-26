@@ -140,7 +140,7 @@ EOF
 install_init() { # name
     [ -f "$TEMPLATE" ] || die "не найден шаблон $TEMPLATE — установлен ли пакет $PKG?"
     mkdir -p "$INIT_DIR"
-    cp "$TEMPLATE" "$(init_path "$1")"
+    sed "s/@CLIENT_NAME@/$1/g" "$TEMPLATE" > "$(init_path "$1")" || die "не удалось создать $(init_path "$1")"
     chmod 755 "$(init_path "$1")"
 }
 
@@ -225,10 +225,16 @@ cmd_add() {
     case "$OVERRIDE" in 1|0) ;; *) die "ожидается 1 или 0" ;; esac
     ask PREFER "Добавить --prefer-local-routes (не перекрывать локальные маршруты)? [1/0]" "0"
     case "$PREFER" in 1|0) ;; *) die "ожидается 1 или 0" ;; esac
+    ask SUBNET_ROUTER "Разрешить устройствам в LAN за роутером доступ к ресурсам через этот клиент (LAN-шлюз через iptables)? [1/0]" "0"
+    case "$SUBNET_ROUTER" in 1|0) ;; *) die "ожидается 1 или 0" ;; esac
+    if [ "$SUBNET_ROUTER" = "1" ]; then
+        if ! command -v iptables >/dev/null 2>&1 && [ ! -x /opt/sbin/iptables ]; then
+            warn "iptables не найден — установите: opkg install iptables"
+        fi
+    fi
 
     TUNNEL_DNS=0
     UPSTREAM_DNS=""
-    SUBNET_ROUTER=0
     write_env "$NAME" "$ENDPOINT" "$CLIENT_ID" "$CLIENT_SECRET" "$MTU" "$IFACE" "$OVERRIDE" "$PREFER"
     install_init "$NAME"
     say "Создано: $(env_path "$NAME") (600)"
@@ -278,6 +284,8 @@ cmd_edit() {
     case "$OVERRIDE" in 1|0) ;; *) die "ожидается 1 или 0" ;; esac
     ask PREFER "Добавить --prefer-local-routes? [1/0]" "${PREFER_LOCAL_ROUTES:-0}"
     case "$PREFER" in 1|0) ;; *) die "ожидается 1 или 0" ;; esac
+    ask SUBNET_ROUTER "Разрешить LAN-шлюз (доступ к туннелю для устройств LAN через iptables)? [1/0]" "${SUBNET_ROUTER:-0}"
+    case "$SUBNET_ROUTER" in 1|0) ;; *) die "ожидается 1 или 0" ;; esac
 
     write_env "$NAME" "$ENDPOINT" "$CLIENT_ID" "$CLIENT_SECRET" "$MTU" "$IFACE" "$OVERRIDE" "$PREFER"
     [ -x "$(init_path "$NAME")" ] || install_init "$NAME"

@@ -32,6 +32,7 @@ INSTALLED_BYTES=$(tar -xzOf "$IPK" ./data.tar.gz | gzip -dc | wc -c | tr -d ' ')
 cat > "$FEED_DIR/Packages" <<EOF
 Package: $PKG
 Version: $PKGVER
+Depends: iptables
 Section: net
 Architecture: $PKG_ARCH
 Maintainer: ptath <https://github.com/ptath/keenetic-pangolin-cli>
