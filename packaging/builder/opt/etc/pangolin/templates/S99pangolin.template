@@ -14,8 +14,9 @@ SITE="@SITE_NAME@"
 case "$SITE" in *"@"*) SITE=$(basename "$0" | sed 's/^S99pangolin-//') ;; esac
 ENVFILE=/opt/etc/pangolin/sites/$SITE.env
 DAEMON=/opt/bin/pangolin
-PIDFILE=/opt/var/run/pangolin-$SITE.pid
-HOME_DIR=/opt/etc/pangolin/home/$SITE
+# Runtime files live in /tmp (tmpfs/RAM) to avoid writes to the internal NAND.
+PIDFILE=/tmp/pangolin-$SITE.pid
+HOME_DIR=/tmp/pangolin-home/$SITE
 DESC="Pangolin site ($SITE)"
 
 if [ ! -x "$DAEMON" ]; then
@@ -58,7 +59,7 @@ case "$1" in
             exit 0
         fi
         export HOME="$HOME_DIR"
-        mkdir -p "$HOME_DIR" /opt/var/run
+        mkdir -p "$HOME_DIR"
         printf 'Starting %s... ' "$DESC"
         # Output goes to /dev/null on purpose: the router runs from flash, no log file writes.
         start-stop-daemon -S -b -m -p "$PIDFILE" -x "$DAEMON" -- $ARGS >/dev/null 2>&1

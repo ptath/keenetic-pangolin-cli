@@ -14,10 +14,11 @@ NAME="@CLIENT_NAME@"
 case "$NAME" in *"@"*) NAME=$(basename "$0" | sed 's/^S99pangolin-client-//') ;; esac
 ENVFILE=/opt/etc/pangolin/clients/$NAME.env
 DAEMON=/opt/bin/pangolin
-PIDFILE=/opt/var/run/pangolin-client-$NAME.pid
-WAITPIDFILE=/opt/var/run/pangolin-client-$NAME.wait.pid
-NATPIDFILE=/opt/var/run/pangolin-client-$NAME.nat.pid
-HOME_DIR=/opt/etc/pangolin/home-client/$NAME
+# Runtime files live in /tmp (tmpfs/RAM) to avoid writes to the internal NAND.
+PIDFILE=/tmp/pangolin-client-$NAME.pid
+WAITPIDFILE=/tmp/pangolin-client-$NAME.wait.pid
+NATPIDFILE=/tmp/pangolin-client-$NAME.nat.pid
+HOME_DIR=/tmp/pangolin-home-client/$NAME
 DESC="Pangolin client ($NAME)"
 
 if [ ! -x "$DAEMON" ]; then
@@ -139,7 +140,7 @@ case "$1" in
             exit 0
         fi
         export HOME="$HOME_DIR"
-        mkdir -p "$HOME_DIR" /opt/var/run
+        mkdir -p "$HOME_DIR"
         if ! has_default_route; then
             if [ -f "$WAITPIDFILE" ] && kill -0 "$(cat "$WAITPIDFILE" 2>/dev/null)" 2>/dev/null; then
                 echo "pangolin-client($NAME): already waiting for network"

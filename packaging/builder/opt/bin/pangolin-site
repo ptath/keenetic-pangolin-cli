@@ -20,7 +20,7 @@ SITES_DIR=/opt/etc/pangolin/sites
 TEMPLATE=/opt/etc/pangolin/templates/S99pangolin.template
 INIT_DIR=/opt/etc/init.d
 DAEMON=/opt/bin/pangolin
-HOME_ROOT=/opt/etc/pangolin/home
+HOME_ROOT=/tmp/pangolin-home
 PKG=pangolin-cli
 
 say() { printf '%s\n' "$*"; }
@@ -237,7 +237,7 @@ cmd_remove() {
     fi
     [ -x "$(init_path "$NAME")" ] && "$(init_path "$NAME")" stop
     rm -f "$(init_path "$NAME")" "$(env_path "$NAME")"
-    rm -rf "$HOME_ROOT/$NAME"
+    rm -rf "$HOME_ROOT/$NAME" "/opt/etc/pangolin/home/$NAME"
     say "Сайт '$NAME' удалён"
 }
 

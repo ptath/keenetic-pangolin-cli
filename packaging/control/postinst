@@ -6,8 +6,7 @@ export PATH
 
 MARK=/tmp/pangolin-cli.running
 
-mkdir -p /opt/etc/pangolin/sites /opt/etc/pangolin/clients \
-         /opt/etc/pangolin/home /opt/etc/pangolin/home-client
+mkdir -p /opt/etc/pangolin/sites /opt/etc/pangolin/clients
 chmod 700 /opt/etc/pangolin/sites /opt/etc/pangolin/clients 2>/dev/null || true
 
 regen_init() {

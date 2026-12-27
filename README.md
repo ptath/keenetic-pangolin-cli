@@ -160,20 +160,21 @@ pangolin up client --id ... --secret ... --endpoint ... --attach --interface-nam
 | `/opt/etc/pangolin/clients/<name>.env` | реквизиты и настройки client, chmod 600 |
 | `/opt/etc/init.d/S99pangolin-<name>` | init-скрипт site |
 | `/opt/etc/init.d/S99pangolin-client-<name>` | init-скрипт client |
-| `/opt/etc/pangolin/home/<name>/` | HOME для экземпляра site CLI (конфиг/внутренние логи CLI) |
-| `/opt/etc/pangolin/home-client/<name>/` | HOME для экземпляра client CLI |
-| `/opt/var/run/pangolin-<name>.pid` | pid-файл site |
-| `/opt/var/run/pangolin-client-<name>.pid` | pid-файл client |
+| `/opt/etc/pangolin/lan-nat-watch.sh`, `wait-net-start.sh` | вспомогательные скрипты LAN-шлюза и ожидания сети при загрузке |
+| `/tmp/pangolin-home/<name>/` | runtime HOME экземпляра site CLI (в RAM, не на NAND) |
+| `/tmp/pangolin-home-client/<name>/` | runtime HOME экземпляра client CLI (в RAM) |
+| `/tmp/pangolin-<name>.pid` | pid-файл site (tmpfs) |
+| `/tmp/pangolin-client-<name>.pid` | pid-файл client (tmpfs) |
 
-Демон пишет свой stdout/stderr в `/dev/null` (роутер работает с флеш-накопителя, постоянная запись логов не нужна). Для диагностики можно запустить вручную на переднем плане, посмотрев реквизиты в env-файле:
+Демон пишет свой stdout/stderr в `/dev/null`, а runtime-файлы (HOME, pid, конфиг CLI, внутренние логи) размещаются в `/tmp` (tmpfs/RAM), чтобы не изнашивать внутреннюю NAND Keenetic. Для диагностики можно запустить вручную на переднем плане, посмотрев реквизиты в env-файле:
 
 ```sh
 # site
-export HOME=/opt/etc/pangolin/home/<name>
+export HOME=/tmp/pangolin-home/<name>
 /opt/bin/pangolin up site --id <id> --secret <secret> --endpoint <endpoint> -native-main
 
 # client
-export HOME=/opt/etc/pangolin/home-client/<name>
+export HOME=/tmp/pangolin-home-client/<name>
 /opt/bin/pangolin up client --id <id> --secret <secret> --endpoint <endpoint> --attach --interface-name pgc-<name>
 ```
 
