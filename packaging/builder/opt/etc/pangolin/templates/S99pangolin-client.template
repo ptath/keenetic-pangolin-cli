@@ -150,6 +150,7 @@ case "$1" in
             echo "scheduled"
             exit 0
         fi
+        rm -f "$WAITPIDFILE"
         printf 'Starting %s... ' "$DESC"
         # Output goes to /dev/null on purpose: the router runs from flash, no log file writes.
         start-stop-daemon -S -b -m -p "$PIDFILE" -x "$DAEMON" -- $ARGS >/dev/null 2>&1
