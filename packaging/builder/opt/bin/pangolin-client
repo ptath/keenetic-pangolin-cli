@@ -18,6 +18,7 @@ export PATH
 
 SITES_DIR=/opt/etc/pangolin/sites
 CLIENTS_DIR=/opt/etc/pangolin/clients
+ACTIVE_FILE=/opt/etc/pangolin/active-client
 TEMPLATE=/opt/etc/pangolin/templates/S99pangolin-client.template
 INIT_DIR=/opt/etc/init.d
 DAEMON=/opt/bin/pangolin
@@ -179,6 +180,18 @@ resolve_name() {
     die "настроено несколько клиентов, укажите имя: $(list_names | tr '\n' ' ')"
 }
 
+active_get() {
+    if [ -f "$ACTIVE_FILE" ]; then
+        tr -d ' \r\n' < "$ACTIVE_FILE" 2>/dev/null
+    fi
+}
+
+active_set() {
+    mkdir -p /opt/etc/pangolin
+    printf '%s\n' "$1" > "$ACTIVE_FILE" || return 1
+    chmod 644 "$ACTIVE_FILE" 2>/dev/null || true
+}
+
 # Names of other client profiles that are currently running (Pangolin CLI
 # allows only one active client per host).
 running_other_clients() { # [exclude-name]
@@ -265,13 +278,15 @@ cmd_add() {
             for o in $OTHER; do
                 "$(init_path "$o")" stop
             done
+            active_set "$NAME"
             "$(init_path "$NAME")" start
             sleep 1
             "$(init_path "$NAME")" status || warn "процесс не запустился — проверьте настройки (запустите вручную: $DAEMON up client --id $CLIENT_ID --secret <secret> --endpoint $ENDPOINT --attach --interface-name $IFACE)"
         else
-            say "Клиент '$NAME' создан, но не запущен. Переключение позже: pangolin-client stop $OTHER && pangolin-client start $NAME"
+            say "Клиент '$NAME' создан, но не запущен. Переключение позже: pangolin-client switch $NAME"
         fi
     elif ask_yes "Запустить клиент '$NAME' сейчас? [Y/n]" "y"; then
+        active_set "$NAME"
         "$(init_path "$NAME")" start
         sleep 1
         "$(init_path "$NAME")" status || warn "процесс не запустился — проверьте настройки (запустите вручную: $DAEMON up client --id $CLIENT_ID --secret <secret> --endpoint $ENDPOINT --attach --interface-name $IFACE)"
@@ -323,6 +338,7 @@ cmd_edit() {
     say "Сохранено: $(env_path "$NAME")"
 
     if "$(init_path "$NAME")" status >/dev/null 2>&1; then
+        active_set "$NAME"
         if ask_yes "Клиент запущен. Перезапустить, чтобы применить изменения? [Y/n]" "y"; then
             "$(init_path "$NAME")" restart
         fi
@@ -331,7 +347,7 @@ cmd_edit() {
         if [ -n "$OTHER" ]; then
             OTHER=${OTHER% }
             warn "сейчас активен другой Pangolin client: $OTHER (одновременно Pangolin CLI поддерживает только один)."
-            say "Переключиться: pangolin-client stop $OTHER && pangolin-client start $NAME"
+            say "Переключиться: pangolin-client switch $NAME"
         fi
     fi
 }
@@ -349,9 +365,43 @@ cmd_remove() {
         return 0
     fi
     [ -x "$(init_path "$NAME")" ] && "$(init_path "$NAME")" stop
+    if [ "$(active_get)" = "$NAME" ]; then
+        rm -f "$ACTIVE_FILE"
+    fi
     rm -f "$(init_path "$NAME")" "$(env_path "$NAME")"
     rm -rf "$HOME_ROOT/$NAME" "/opt/etc/pangolin/home-client/$NAME"
     say "Клиент '$NAME' удалён"
+}
+
+# --- switch / use --------------------------------------------------------
+cmd_switch() {
+    need_root
+    NAME=${1:-}
+    [ -n "$NAME" ] || die "укажите имя клиента: pangolin-client switch <name>"
+    [ -f "$(env_path "$NAME")" ] || die "клиент '$NAME' не найден (pangolin-client list)"
+    [ -x "$(init_path "$NAME")" ] || die "не найден init-скрипт для клиента '$NAME' — выполните: pangolin-client edit $NAME"
+
+    for n in $(list_names); do
+        [ "$n" = "$NAME" ] && continue
+        _i=$(init_path "$n")
+        if [ -x "$_i" ] && "$_i" status >/dev/null 2>&1; then
+            say "останавливаю '$n'..."
+            "$_i" stop
+        fi
+    done
+
+    active_set "$NAME"
+    if "$(init_path "$NAME")" status >/dev/null 2>&1; then
+        say "Клиент '$NAME' уже запущен (активный профиль: $NAME)"
+    else
+        "$(init_path "$NAME")" start
+        sleep 1
+        if ! "$(init_path "$NAME")" status; then
+            warn "клиент '$NAME' не запустился — проверьте настройки/реквизиты"
+            return 1
+        fi
+    fi
+    say "Активный client: $NAME (сохранится для автозапуска)"
 }
 
 # --- list ----------------------------------------------------------------
@@ -364,7 +414,8 @@ cmd_list() {
         fi
         return 0
     fi
-    printf '%-16s %-10s %-16s %s\n' "CLIENT" "STATUS" "INTERFACE" "ENDPOINT"
+    _active=$(active_get)
+    printf '%-16s %-10s %-16s %-4s %s\n' "CLIENT" "STATUS" "INTERFACE" "ACT" "ENDPOINT"
     for n in $(list_names); do
         _ep=$(sed -n 's/^PANGOLIN_ENDPOINT=//p' "$(env_path "$n")" | head -1 | tr -d '"')
         _iface=$(sed -n 's/^INTERFACE=//p' "$(env_path "$n")" | head -1 | tr -d '"')
@@ -377,7 +428,9 @@ cmd_list() {
         else
             _st="no-init"
         fi
-        printf '%-16s %-10s %-16s %s\n' "$n" "$_st" "${_iface:--}" "$_ep"
+        _act=""
+        [ "$_active" = "$n" ] && _act="*"
+        printf '%-16s %-10s %-16s %-4s %s\n' "$n" "$_st" "${_iface:--}" "$_act" "$_ep"
     done
 }
 
@@ -402,6 +455,15 @@ cmd_ctl() {
     fi
     NAME=$(resolve_name "${1:-}")
     [ -x "$(init_path "$NAME")" ] || die "не найден init-скрипт для клиента '$NAME'"
+    if [ "$action" = "start" ] || [ "$action" = "restart" ]; then
+        OTHER=$(running_other_clients "$NAME")
+        if [ -n "$OTHER" ]; then
+            OTHER=${OTHER% }
+            warn "уже запущен другой Pangolin client: $OTHER. Одновременно Pangolin CLI поддерживает только один."
+            die "используйте переключение: pangolin-client switch $NAME"
+        fi
+        active_set "$NAME"
+    fi
     "$(init_path "$NAME")" "$action"
 }
 
@@ -441,7 +503,9 @@ Usage:
   pangolin-client add [name]             создать клиент (интерактивно спросит реквизиты)
   pangolin-client edit <name>            изменить реквизиты/настройки
   pangolin-client remove <name>          остановить и удалить клиент
-  pangolin-client list                   список клиентов и статусов
+  pangolin-client switch <name>          остановить текущий client и запустить указанный
+                                         (он же выбирается для автозапуска; алиас: use)
+  pangolin-client list                   список клиентов и статусов (ACT * = активный)
   pangolin-client start|stop|restart [name]
   pangolin-client status [name]
   pangolin-client update                 обновить пакет $PKG через opkg
@@ -458,6 +522,7 @@ case "$cmd" in
     add) cmd_add "$@" ;;
     edit) cmd_edit "$@" ;;
     remove|rm) cmd_remove "$@" ;;
+    switch|use) cmd_switch "$@" ;;
     list|ls) cmd_list ;;
     start|stop|restart|force-reload) cmd_ctl "$cmd" "$@" ;;
     status) cmd_ctl status "$@" ;;

@@ -108,7 +108,9 @@ pangolin-site restart home
 pangolin-client add [name]             создать клиент (интерактивно спросит реквизиты)
 pangolin-client edit <name>            изменить реквизиты/настройки
 pangolin-client remove <name>          остановить и удалить клиент
-pangolin-client list                   список клиентов и статусов
+pangolin-client switch <name>          остановить текущий client и запустить указанный
+                                       (он же выбирается для автозапуска; алиас: use)
+pangolin-client list                   список клиентов и статусов (ACT * = активный)
 pangolin-client start|stop|restart [name]
 pangolin-client status [name]
 pangolin-client update                 обновить пакет pangolin-cli через opkg
@@ -135,12 +137,12 @@ pangolin up client --id ... --secret ... --endpoint ... --attach --interface-nam
 
 **Site и client одновременно:** интерфейсы разные (`pangolin` у site с `-native-main`, `pgc-<name>` у client), pid/env/HOME раздельные, поэтому оба могут работать на одном роутере. При пересечении маршрутов включите клиенту `--prefer-local-routes`.
 
-> **Один активный client на роутер.** Встроенный в Pangolin CLI клиент `olm` использует жёстко заданный unix-сокет `/var/run/olm.sock` и отказывается запускаться вторым экземпляром (`a client is already running`). Поэтому одновременно может работать только один client-профиль (site + один client — можно). Если создать несколько профилей (`pangolin-client add ...`), переключайтесь между ними вручную:
+> **Один активный client на роутер.** Встроенный в Pangolin CLI клиент `olm` использует жёстко заданный unix-сокет `/var/run/olm.sock` и отказывается запускаться вторым экземпляром (`a client is already running`). Поэтому одновременно может работать только один client-профиль (site + один client — можно). Если создать несколько профилей (`pangolin-client add ...`), переключайтесь одной командой:
 > ```sh
-> pangolin-client stop test
-> pangolin-client start teplo-test
+> pangolin-client switch teplo-test   # остановит текущий client и запустит teplo-test
+> pangolin-client switch test         # обратно
 > ```
-> При загрузке роутера init-скрипты `S99pangolin-client-*` пытаются стартовать по очереди; запустится только первый, остальные получат понятную ошибку «уже запущен другой Pangolin client». Для предсказуемого автозапуска нужного профиля оставьте в `/opt/etc/init.d/` только его `S99pangolin-client-<name>` (лишние можно переименовать/убрать). Если ресурсы нескольких сетей доступны в одной организации Pangolin — проще выдать одному machine client доступ к ним всем и держать один профиль.
+> `switch` (алиас `use`) также запоминает выбранный профиль в `/opt/etc/pangolin/active-client` — именно он будет автоматически запускаться при загрузке роутера (остальные `S99pangolin-client-*` при старте пропускаются с сообщением «профиль не активен»). В `pangolin-client list` активный профиль отмечен `*` в колонке `ACT`. Прямой `pangolin-client start <name>` тоже делает профиль активным (если другой client не запущен). Если ресурсы нескольких сетей доступны в одной организации Pangolin — проще выдать одному machine client доступ к ним всем и держать один профиль.
 
 Дополнительные параметры в `clients/<name>.env` (правятся вручную, затем `pangolin-client restart <name>`):
 

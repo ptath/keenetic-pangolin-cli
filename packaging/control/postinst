@@ -41,6 +41,22 @@ regen_init() {
 # current templates, then restart the services that were running.
 if [ -f "$MARK" ]; then
     regen_init
+    # Migration: remember which client profile was running as the active one.
+    if [ ! -f /opt/etc/pangolin/active-client ]; then
+        for _init in $(cat "$MARK" 2>/dev/null); do
+            case "$_init" in
+                */S99pangolin-client-*)
+                    _name=${_init##*/}
+                    _name=${_name#S99pangolin-client-}
+                    if [ -n "$_name" ]; then
+                        printf '%s\n' "$_name" > /opt/etc/pangolin/active-client
+                        chmod 644 /opt/etc/pangolin/active-client 2>/dev/null || true
+                        break
+                    fi
+                    ;;
+            esac
+        done
+    fi
     while IFS= read -r _init; do
         [ -n "$_init" ] || continue
         if [ -x "$_init" ]; then

@@ -13,6 +13,7 @@ export PATH
 NAME="@CLIENT_NAME@"
 case "$NAME" in *"@"*) NAME=$(basename "$0" | sed 's/^S99pangolin-client-//') ;; esac
 ENVFILE=/opt/etc/pangolin/clients/$NAME.env
+ACTIVE_FILE=/opt/etc/pangolin/active-client
 DAEMON=/opt/bin/pangolin
 # Runtime files live in /tmp (tmpfs/RAM) to avoid writes to the internal NAND.
 PIDFILE=/tmp/pangolin-client-$NAME.pid
@@ -130,6 +131,18 @@ lan_nat_watch_stop() {
 
 case "$1" in
     start)
+        # Only the profile selected by "pangolin-client switch" auto-starts.
+        ACTIVE=""
+        if [ -f "$ACTIVE_FILE" ]; then
+            ACTIVE=$(tr -d ' \r\n' < "$ACTIVE_FILE" 2>/dev/null)
+        fi
+        if [ -n "$ACTIVE" ] && [ "$ACTIVE" != "$NAME" ]; then
+            echo "pangolin-client($NAME): профиль не активен (активен '$ACTIVE') — запуск пропущен. Переключиться: pangolin-client switch $NAME"
+            START_OK=0
+        else
+            START_OK=1
+        fi
+        if [ "$START_OK" = "1" ]; then
         if [ ! -e /dev/net/tun ]; then
             echo "pangolin-client($NAME): /dev/net/tun missing — TUN support unavailable"
             exit 1
@@ -170,6 +183,7 @@ case "$1" in
             echo "pangolin-client($NAME): LAN gateway rules were not applied"
         fi
         lan_nat_watch_start
+        fi
         ;;
     stop)
         printf 'Stopping %s... ' "$DESC"
