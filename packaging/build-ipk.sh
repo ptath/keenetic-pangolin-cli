@@ -64,6 +64,10 @@ cp "$ROOT/builder/opt/etc/pangolin/lan-nat-watch.sh" \
    "$DATA/opt/etc/pangolin/lan-nat-watch.sh"
 chmod 755 "$DATA/opt/etc/pangolin/lan-nat-watch.sh"
 
+cp "$ROOT/builder/opt/etc/pangolin/wait-net-start.sh" \
+   "$DATA/opt/etc/pangolin/wait-net-start.sh"
+chmod 755 "$DATA/opt/etc/pangolin/wait-net-start.sh"
+
 SIZE_KB=$(du -sk "$DATA" | awk '{print $1}')
 INSTALLED_SIZE=$((SIZE_KB * 1024))
 

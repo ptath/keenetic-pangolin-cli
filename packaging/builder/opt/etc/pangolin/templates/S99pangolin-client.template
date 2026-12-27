@@ -55,21 +55,8 @@ has_default_route() {
 }
 
 spawn_wait_start() {
-    _init=/opt/etc/init.d/S99pangolin-client-$NAME
-    start-stop-daemon -S -b -m -p "$WAITPIDFILE" -x /bin/sh -- -c '
-        export PATH=/opt/sbin:/opt/bin:/opt/usr/sbin:/opt/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin
-        i=0
-        while [ "$i" -lt 45 ]; do
-            if ip route 2>/dev/null | grep -qE "^(default|0\.0\.0\.0/0)"; then
-                sleep 2
-                "$1" start >/dev/null 2>&1
-                exit 0
-            fi
-            sleep 2
-            i=$((i + 1))
-        done
-        exit 1
-    ' sh "$_init" >/dev/null 2>&1
+    start-stop-daemon -S -b -m -p "$WAITPIDFILE" -x /bin/sh -- \
+        /opt/etc/pangolin/wait-net-start.sh /opt/etc/init.d/S99pangolin-client-$NAME >/dev/null 2>&1
 }
 
 # List pids of this instance (matches executable, subcommand and client id,

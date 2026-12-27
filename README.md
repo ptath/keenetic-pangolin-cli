@@ -143,7 +143,7 @@ pangolin up client --id ... --secret ... --endpoint ... --attach --interface-nam
   - `iptables -t nat -A POSTROUTING -o <интерфейс> -j MASQUERADE`
   - `iptables -I FORWARD 1 -o <интерфейс> -j ACCEPT`
   - `iptables -I FORWARD 1 -i <интерфейс> -j ACCEPT`
-  Они не сохраняются между перезагрузками сами по себе, но init-скрипт клиента пересоздаёт их при каждом старте; при `stop` правила удаляются. Если KeeneticOS (`ndm`) сбросит правила при изменении настроек firewall — перезапустите клиент (`pangolin-client restart <name>`).
+  Они не сохраняются между перезагрузками сами по себе, но init-скрипт клиента пересоздаёт их при каждом старте; при `stop` правила удаляются. KeeneticOS (`ndm`) может пересобирать цепочки iptables при изменении настроек firewall/интерфейсов, поэтому при `SUBNET_ROUTER=1` запускается лёгкий фоновый watchdog (`/opt/etc/pangolin/lan-nat-watch.sh`), который раз в 15 секунд возвращает пропавшие правила. Watchdog ничего не пишет на диск и завершается вместе с клиентом.
 
 ## Файлы на роутере
 
