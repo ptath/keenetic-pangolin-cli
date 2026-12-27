@@ -60,6 +60,10 @@ cp "$ROOT/builder/opt/etc/pangolin/pangolin-client.env.example" \
    "$DATA/opt/etc/pangolin/pangolin-client.env.example"
 chmod 600 "$DATA/opt/etc/pangolin/pangolin-client.env.example"
 
+cp "$ROOT/builder/opt/etc/pangolin/lan-nat-watch.sh" \
+   "$DATA/opt/etc/pangolin/lan-nat-watch.sh"
+chmod 755 "$DATA/opt/etc/pangolin/lan-nat-watch.sh"
+
 SIZE_KB=$(du -sk "$DATA" | awk '{print $1}')
 INSTALLED_SIZE=$((SIZE_KB * 1024))
 

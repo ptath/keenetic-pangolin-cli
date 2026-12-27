@@ -129,16 +129,8 @@ lan_nat_watch_start() {
     if [ -f "$NATPIDFILE" ] && kill -0 "$(cat "$NATPIDFILE" 2>/dev/null)" 2>/dev/null; then
         return 0
     fi
-    start-stop-daemon -S -b -m -p "$NATPIDFILE" -x /bin/sh -- -c '
-        export PATH=/opt/sbin:/opt/bin:/opt/usr/sbin:/opt/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin
-        IPT=$1; IFACE=$2; CPID=$3
-        while [ -f "$CPID" ] && kill -0 "$(cat "$CPID" 2>/dev/null)" 2>/dev/null; do
-            "$IPT" -C FORWARD -o "$IFACE" -j ACCEPT 2>/dev/null || "$IPT" -I FORWARD 1 -o "$IFACE" -j ACCEPT 2>/dev/null
-            "$IPT" -C FORWARD -i "$IFACE" -j ACCEPT 2>/dev/null || "$IPT" -I FORWARD 1 -i "$IFACE" -j ACCEPT 2>/dev/null
-            "$IPT" -t nat -C POSTROUTING -o "$IFACE" -j MASQUERADE 2>/dev/null || "$IPT" -t nat -A POSTROUTING -o "$IFACE" -j MASQUERADE 2>/dev/null
-            sleep 15
-        done
-    ' sh "$IPTABLES" "$INTERFACE" "$PIDFILE" >/dev/null 2>&1
+    start-stop-daemon -S -b -m -p "$NATPIDFILE" -x /bin/sh -- \
+        /opt/etc/pangolin/lan-nat-watch.sh "$IPTABLES" "$INTERFACE" "$PIDFILE" >/dev/null 2>&1
 }
 
 lan_nat_watch_stop() {
