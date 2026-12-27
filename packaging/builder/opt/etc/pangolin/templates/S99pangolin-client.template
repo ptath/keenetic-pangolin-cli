@@ -139,6 +139,16 @@ case "$1" in
             echo "pangolin-client($NAME): already running (pid $(echo $PIDS | awk '{print $1}'))"
             exit 0
         fi
+        # Pangolin CLI (olm) allows only one client per host: its unix socket
+        # path /var/run/olm.sock is hardcoded and it refuses to start a second
+        # instance. Detect it here and print a clear message instead of
+        # silently failing into /dev/null.
+        OTHER=$(ps w 2>/dev/null | grep -v grep | grep -F "$DAEMON" | grep -F "up client" | grep -vF "$CLIENT_ID" | awk '{print $1}' | head -1)
+        if [ -n "$OTHER" ]; then
+            echo "pangolin-client($NAME): уже запущен другой Pangolin client (pid $OTHER); Pangolin CLI поддерживает только один client одновременно."
+            echo "Остановите его и переключитесь: pangolin-client list; pangolin-client stop <имя>; pangolin-client start $NAME"
+            exit 1
+        fi
         export HOME="$HOME_DIR"
         mkdir -p "$HOME_DIR"
         if ! has_default_route; then

@@ -179,6 +179,18 @@ resolve_name() {
     die "настроено несколько клиентов, укажите имя: $(list_names | tr '\n' ' ')"
 }
 
+# Names of other client profiles that are currently running (Pangolin CLI
+# allows only one active client per host).
+running_other_clients() { # [exclude-name]
+    for n in $(list_names); do
+        [ "$n" = "${1:-}" ] && continue
+        _i=$(init_path "$n")
+        if [ -x "$_i" ] && "$_i" status >/dev/null 2>&1; then
+            printf '%s ' "$n"
+        fi
+    done
+}
+
 # --- add -----------------------------------------------------------------
 cmd_add() {
     need_root
@@ -245,7 +257,21 @@ cmd_add() {
     say "Создано: $(env_path "$NAME") (600)"
     say "Создано: $(init_path "$NAME")"
 
-    if ask_yes "Запустить клиент '$NAME' сейчас? [Y/n]" "y"; then
+    OTHER=$(running_other_clients "$NAME")
+    if [ -n "$OTHER" ]; then
+        OTHER=${OTHER% }
+        warn "уже запущен Pangolin client: $OTHER. Pangolin CLI поддерживает только один активный client на роутере (общий /var/run/olm.sock)."
+        if ask_yes "Остановить '$OTHER' и запустить '$NAME' вместо него? [y/N]" "n"; then
+            for o in $OTHER; do
+                "$(init_path "$o")" stop
+            done
+            "$(init_path "$NAME")" start
+            sleep 1
+            "$(init_path "$NAME")" status || warn "процесс не запустился — проверьте настройки (запустите вручную: $DAEMON up client --id $CLIENT_ID --secret <secret> --endpoint $ENDPOINT --attach --interface-name $IFACE)"
+        else
+            say "Клиент '$NAME' создан, но не запущен. Переключение позже: pangolin-client stop $OTHER && pangolin-client start $NAME"
+        fi
+    elif ask_yes "Запустить клиент '$NAME' сейчас? [Y/n]" "y"; then
         "$(init_path "$NAME")" start
         sleep 1
         "$(init_path "$NAME")" status || warn "процесс не запустился — проверьте настройки (запустите вручную: $DAEMON up client --id $CLIENT_ID --secret <secret> --endpoint $ENDPOINT --attach --interface-name $IFACE)"
@@ -299,6 +325,13 @@ cmd_edit() {
     if "$(init_path "$NAME")" status >/dev/null 2>&1; then
         if ask_yes "Клиент запущен. Перезапустить, чтобы применить изменения? [Y/n]" "y"; then
             "$(init_path "$NAME")" restart
+        fi
+    else
+        OTHER=$(running_other_clients "$NAME")
+        if [ -n "$OTHER" ]; then
+            OTHER=${OTHER% }
+            warn "сейчас активен другой Pangolin client: $OTHER (одновременно Pangolin CLI поддерживает только один)."
+            say "Переключиться: pangolin-client stop $OTHER && pangolin-client start $NAME"
         fi
     fi
 }

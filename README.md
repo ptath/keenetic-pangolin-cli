@@ -135,6 +135,13 @@ pangolin up client --id ... --secret ... --endpoint ... --attach --interface-nam
 
 **Site и client одновременно:** интерфейсы разные (`pangolin` у site с `-native-main`, `pgc-<name>` у client), pid/env/HOME раздельные, поэтому оба могут работать на одном роутере. При пересечении маршрутов включите клиенту `--prefer-local-routes`.
 
+> **Один активный client на роутер.** Встроенный в Pangolin CLI клиент `olm` использует жёстко заданный unix-сокет `/var/run/olm.sock` и отказывается запускаться вторым экземпляром (`a client is already running`). Поэтому одновременно может работать только один client-профиль (site + один client — можно). Если создать несколько профилей (`pangolin-client add ...`), переключайтесь между ними вручную:
+> ```sh
+> pangolin-client stop test
+> pangolin-client start teplo-test
+> ```
+> При загрузке роутера init-скрипты `S99pangolin-client-*` пытаются стартовать по очереди; запустится только первый, остальные получат понятную ошибку «уже запущен другой Pangolin client». Для предсказуемого автозапуска нужного профиля оставьте в `/opt/etc/init.d/` только его `S99pangolin-client-<name>` (лишние можно переименовать/убрать). Если ресурсы нескольких сетей доступны в одной организации Pangolin — проще выдать одному machine client доступ к ним всем и держать один профиль.
+
 Дополнительные параметры в `clients/<name>.env` (правятся вручную, затем `pangolin-client restart <name>`):
 
 - `TUNNEL_DNS=1` — `--tunnel-dns` (DNS через туннель, требует DNS-сервер как ресурс и `UPSTREAM_DNS`);
