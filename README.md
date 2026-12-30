@@ -1,3 +1,5 @@
+> 🤖 **AI-агентам:** скормите своему агенту файл [`AGENTS.md`](./AGENTS.md) (raw: `https://raw.githubusercontent.com/ptath/keenetic-pangolin-cli/main/AGENTS.md`) — там устройство репозитория, сборка opkg-пакета, ограничения KeeneticOS и правила безопасного обновления. Агент сам разберётся, как собрать пакет, обновить фид и не сломать роутер.
+
 # keenetic-pangolin-cli
 
 Пакет [Pangolin CLI](https://github.com/fosrl/cli) для роутеров **Keenetic / Netcraze** с Entware: готовый opkg-фид, интерактивные менеджеры `pangolin-site` и `pangolin-client` и установщик одной строкой.
